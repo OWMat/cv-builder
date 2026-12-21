@@ -26,6 +26,9 @@ class Violation:
 def _contact_variants(value: str) -> set[str]:
     """Return a value plus its URL without scheme or 'www.', so either form is caught."""
     variants = {value}
+    digits = "".join(char for char in value if char.isdigit())
+    if len(digits) >= 8 and len(digits) >= len(value) - 4:  # looks like a phone number
+        variants.add(digits)
     stripped = value.removeprefix("https://").removeprefix("http://").removeprefix("www.")
     variants.add(stripped.rstrip("/"))
     return variants

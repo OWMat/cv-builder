@@ -1,0 +1,28 @@
+"""Find the data directory and load YAML files into validated models."""
+
+import os
+from pathlib import Path
+
+import yaml
+
+from cvbuilder.models import FactBase
+
+PERSONAL_DIR = Path("personal")
+EXAMPLES_DIR = Path("examples")
+
+
+def data_dir() -> Path:
+    """Where the data lives: $CV_DATA_DIR, else personal/ if it has a fact base, else examples/."""
+    if env_dir := os.environ.get("CV_DATA_DIR"):
+        return Path(env_dir)
+    if (PERSONAL_DIR / "facts.yaml").exists():
+        return PERSONAL_DIR
+    return EXAMPLES_DIR
+
+
+def read_yaml(path: Path) -> dict:
+    return yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+
+
+def load_facts(path: Path | None = None) -> FactBase:
+    return FactBase.model_validate(read_yaml(path or data_dir() / "facts.yaml"))

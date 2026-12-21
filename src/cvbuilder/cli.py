@@ -1,8 +1,11 @@
 """Command-line interface: `uv run cv --help`."""
 
-import typer
+from pathlib import Path
 
-from cvbuilder import privacy
+import typer
+from pydantic import ValidationError
+
+from cvbuilder import privacy, store
 
 app = typer.Typer(help="Keep a work log and fact base, build tailored one-page CVs.")
 
@@ -10,6 +13,21 @@ app = typer.Typer(help="Keep a work log and fact base, build tailored one-page C
 @app.callback()
 def main() -> None:
     """cv-builder command-line tool."""
+
+
+@app.command()
+def validate(path: Path | None = None) -> None:
+    """Check that the fact base matches the schema."""
+    target = path or store.data_dir() / "facts.yaml"
+    try:
+        facts = store.load_facts(target)
+    except ValidationError as error:
+        typer.secho(f"{target} is invalid:\n{error}", fg="red", err=True)
+        raise typer.Exit(code=1) from error
+    typer.echo(
+        f"{target}: valid. {len(facts.entries())} entries, "
+        f"{len(facts.achievements())} achievements, {len(facts.open_questions)} open questions."
+    )
 
 
 @app.command("privacy-check")

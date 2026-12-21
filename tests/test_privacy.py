@@ -26,6 +26,11 @@ def test_url_is_matched_without_scheme() -> None:
     assert "linkedin.com/in/jamie-dv" in terms_from_facts(FACTS)
 
 
+def test_phone_is_matched_without_spaces() -> None:
+    facts = {"person": {"name": "A B", "contact": {"phone": "06 12345678"}}}
+    assert "0612345678" in terms_from_facts(facts)
+
+
 def test_city_is_not_a_term() -> None:
     assert "Utrecht" not in terms_from_facts(FACTS)
 
