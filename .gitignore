@@ -1,0 +1,15 @@
+# Personal data: my real CV content never goes to GitHub
+personal/
+
+# Built CVs (example output is rebuilt in CI, never committed)
+output/
+
+# Secrets (API keys)
+.env
+
+# Python / uv
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/

@@ -1,0 +1,4 @@
+#!/bin/sh
+# Blocks a commit when staged files contain personal data.
+# Enable once per clone with: git config core.hooksPath hooks
+exec uv run cv privacy-check

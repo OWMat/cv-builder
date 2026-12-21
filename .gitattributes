@@ -1,0 +1,4 @@
+# Keep LF line endings so shell scripts like hooks/pre-commit work on every OS
+* text=auto eol=lf
+*.pdf binary
+*.png binary
