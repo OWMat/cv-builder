@@ -31,6 +31,18 @@ def test_phone_is_matched_without_spaces() -> None:
     assert "0612345678" in terms_from_facts(facts)
 
 
+def test_full_name_and_birth_date_variants_are_terms() -> None:
+    facts = {
+        "person": {
+            "name": "Jamie Vries",
+            "full_name": "Jamie Kim Vries",
+            "birth_date": "1990-01-31",
+        }
+    }
+    terms = terms_from_facts(facts)
+    assert {"Jamie Kim Vries", "1990-01-31", "31-01-1990", "31/01/1990"} <= terms
+
+
 def test_city_is_not_a_term() -> None:
     assert "Utrecht" not in terms_from_facts(FACTS)
 

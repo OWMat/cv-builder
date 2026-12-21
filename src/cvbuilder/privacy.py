@@ -13,7 +13,8 @@ import yaml
 
 PERSONAL_DIR = Path("personal")
 MIN_TERM_LENGTH = 4  # shorter strings cause too many false alarms
-CONTACT_KEYS_TO_SKIP = {"city"}  # a city name is not identifying on its own
+# A city is not identifying on its own; the GitHub account is where the repo itself lives.
+CONTACT_KEYS_TO_SKIP = {"city", "github"}
 ALLOWED_PDF_DIR = "examples/"
 
 
@@ -34,14 +35,22 @@ def _contact_variants(value: str) -> set[str]:
     return variants
 
 
+def _date_variants(iso_date: str) -> set[str]:
+    """'1990-01-31' also as '31-01-1990' and '31/01/1990', the common Dutch notations."""
+    year, month, day = iso_date.split("-")
+    return {iso_date, f"{day}-{month}-{year}", f"{day}/{month}/{year}"}
+
+
 def terms_from_facts(facts: dict) -> set[str]:
     """Collect sensitive strings from a parsed fact base."""
     terms: set[str] = set()
     person = facts.get("person") or {}
-    name = person.get("name")
-    if name:
-        terms.add(name)
-        terms.add(name.split()[-1])  # surname alone
+    for key in ("name", "full_name"):
+        if name := person.get(key):
+            terms.add(name)
+            terms.add(name.split()[-1])  # surname alone
+    if birth_date := person.get("birth_date"):
+        terms |= _date_variants(str(birth_date))
     for key, value in (person.get("contact") or {}).items():
         if key not in CONTACT_KEYS_TO_SKIP and isinstance(value, str):
             terms |= _contact_variants(value)

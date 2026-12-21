@@ -4,6 +4,7 @@ The fact base is the single source of truth: everything the user has done, with
 stable IDs so that CV bullets can cite the facts they are based on.
 """
 
+from datetime import date
 from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
@@ -23,6 +24,7 @@ class StrictModel(BaseModel):
 class Contact(StrictModel):
     email: str | None = None
     phone: str | None = None
+    address: str | None = None  # street; on a CV only when asked for
     city: str | None = None
     linkedin: str | None = None
     github: str | None = None
@@ -30,7 +32,9 @@ class Contact(StrictModel):
 
 
 class Person(StrictModel):
-    name: str
+    name: str  # the name shown on a CV
+    full_name: str | None = None  # incl. middle names, for forms
+    birth_date: date | None = None  # YYYY-MM-DD; never on a CV unless asked for
     contact: Contact = Contact()
 
 
@@ -45,7 +49,13 @@ class Achievement(StrictModel):
     date: YearMonth | None = None
 
 
-class Dated(StrictModel):
+class Entry(StrictModel):
+    """Base for anything with achievements. `notes` are for the agent, never shown on a CV."""
+
+    notes: str | None = None
+
+
+class Dated(Entry):
     start: YearMonth
     end: YearMonth | None = None  # None means "present"
 
@@ -56,10 +66,20 @@ class Dated(StrictModel):
         return self
 
 
+class EarlierRole(StrictModel):
+    """A previous title within the same job, e.g. before a promotion."""
+
+    role: str
+    start: YearMonth
+    end: YearMonth
+
+
 class Experience(Dated):
     id: FactId
     org: str
-    role: str
+    role: str  # current or last title
+    team: str | None = None
+    earlier_roles: list[EarlierRole] = []
     location: str | None = None
     summary: str | None = None
     achievements: list[Achievement] = []
@@ -74,7 +94,7 @@ class Education(Dated):
     achievements: list[Achievement] = []
 
 
-class Project(StrictModel):
+class Project(Entry):
     id: FactId
     name: str
     start: YearMonth | None = None
@@ -85,7 +105,7 @@ class Project(StrictModel):
     achievements: list[Achievement] = []
 
 
-class Course(StrictModel):
+class Course(Entry):
     """A course or certificate taken outside a degree programme."""
 
     id: FactId
