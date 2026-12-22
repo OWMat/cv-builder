@@ -43,11 +43,16 @@
 #let render = (
   profile: () => cv.profile,
   experience: () => for job in cv.experience {
-    let place = (job.team, job.location).filter(x => x != none).join(" | ")
-    row([*#job.org*], none)
-    if place != none { block(above: 0.6em, below: 0.6em, text(size: 10pt, place)) }
+    row([*#job.org*], job.location)
+    if job.team != none { block(above: 0.6em, below: 0.6em, text(size: 10pt, job.team)) }
     for role in job.roles {
-      row(text(weight: "semibold", role.role), role.period)
+      row(
+        {
+          text(weight: "semibold", role.role)
+          if role.tools != "" [ | #emph(role.tools)]
+        },
+        role.period,
+      )
       bullets(role.bullets)
     }
   },

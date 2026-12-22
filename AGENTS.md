@@ -10,6 +10,11 @@ Instructions live in `AGENTS.md` (read by Codex CLI, Copilot, Cursor and others)
 `CLAUDE.md` next to it contains only `@AGENTS.md`, which Claude Code follows as an import.
 Edit only `AGENTS.md`.
 
+## Starting a session
+
+Read `personal/HANDOFF.md` first if it exists: current state, the user's decisions and next steps.
+Update it at the end of a session.
+
 ## Design
 
 Three layers of data, in `personal/` (real, gitignored) or `examples/` (fictional, public):
@@ -24,7 +29,8 @@ Three layers of data, in `personal/` (real, gitignored) or `examples/` (fictiona
 
 Code lives in `src/cvbuilder/` (Python 3.12, uv, ruff, pytest). Rendering uses Typst
 (`templates/`). The `cv` CLI (`uv run cv --help`) is deterministic. AI steps run as
-Claude Code commands in `.claude/commands/` for now; later they move to Python behind one
+Claude Code commands and agents in `.claude/` for now (`/sharpen` writes bullets, the
+`cv-critic` agent reviews a CV); later they move to Python behind one
 function in `llm.py`.
 
 ## CV content rules

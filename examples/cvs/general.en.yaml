@@ -7,6 +7,7 @@ profile:
 
 experience:
   - ref: harbour-medior-analyst
+    tools: [Power BI, SQL]
     bullets:
       - label: Stock reporting
         text: >-

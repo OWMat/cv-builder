@@ -24,7 +24,8 @@ def _check_bullet(where: str, bullet: Bullet, allowed: dict[str, str]) -> list[s
     if unknown:
         return [f"{where}: unknown source for this entry: {', '.join(unknown)}"]
     source_text = " ".join(allowed[source] for source in bullet.sources)
-    missing = numbers_in(bullet.text) - numbers_in(source_text)
+    claim = f"{bullet.label or ''} {bullet.text}"
+    missing = numbers_in(claim) - numbers_in(source_text)
     return [f"{where}: number {number} is not in its sources" for number in sorted(missing)]
 
 

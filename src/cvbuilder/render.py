@@ -73,6 +73,7 @@ def build_context(spec: CvSpec, facts: FactBase) -> dict[str, Any]:
         roles = [
             {
                 "role": entries[item.ref].role,
+                "tools": ", ".join(item.tools),
                 "period": format_period(entries[item.ref].start, entries[item.ref].end, labels),
                 "bullets": _bullets(item),
             }

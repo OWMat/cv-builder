@@ -39,7 +39,8 @@ uv run cv build examples/cvs/general.en.yaml --png   # PDF and image in examples
 match the fact base, or when the result is not exactly one page. Whether the wording itself is
 fair still needs a human eye.
 
-In Claude Code, `/sharpen` helps turn facts into strong bullets.
+In Claude Code, `/sharpen` helps turn facts into strong bullets, and the `cv-critic` agent reviews
+a finished CV and proposes better text.
 
 ## Personal data
 

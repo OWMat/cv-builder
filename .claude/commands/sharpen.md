@@ -28,6 +28,9 @@ The user's own wording is raw material, not a draft: rewrite it, never just tidy
 - Different opening verbs within a role. Not: responsible for, helped, worked on, various.
 - Stronger means sharper, never bigger. Every claim and number comes from the facts, shared
   work stays shared ("co-led"), and planned work is not presented as done.
+- Drop "the" and "a" where the line still reads naturally; never start a description with "the".
+- Capitals: Title Case for bold labels and headings, sentence case in the text. Only real names
+  get capitals there (Power BI, Azure DevOps). British spelling in English CVs.
 - Name a tool only where it did the work. Leave out anything the notes keep off a CV.
 
 ## Output

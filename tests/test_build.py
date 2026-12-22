@@ -31,6 +31,11 @@ def test_wrong_number_is_caught(spec: CvSpec, facts: FactBase) -> None:
     ]
 
 
+def test_wrong_number_in_label_is_caught(spec: CvSpec, facts: FactBase) -> None:
+    spec.education[0].bullets[0].label = "Thesis (9.5)"
+    assert grounding.check(spec, facts) == ["msc-data-science: number 9.5 is not in its sources"]
+
+
 def test_source_from_another_role_is_caught(spec: CvSpec, facts: FactBase) -> None:
     spec.experience[0].bullets[0].sources = ["harbour-delay-pipeline"]
     assert "unknown source" in grounding.check(spec, facts)[0]
@@ -78,6 +83,7 @@ def test_roles_at_one_employer_are_grouped(spec: CvSpec, facts: FactBase) -> Non
         "Medior Data Analyst",
         "Junior Data Analyst",
     ]
+    assert [role["tools"] for role in employers[0]["roles"]] == ["Power BI, SQL", ""]
 
 
 @pytest.mark.parametrize("language", ["en", "nl"])
