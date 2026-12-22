@@ -33,6 +33,14 @@ def load_spec(path: Path) -> CvSpec:
     return CvSpec.model_validate(read_yaml(path))
 
 
+def output_path(spec_path: Path, folder: Path) -> Path:
+    """Where the PDF goes. `applications/acme/cv.yaml` becomes `acme.pdf`, not one more `cv.pdf`."""
+    name = spec_path.stem
+    if name.split(".")[0] == "cv":
+        name = spec_path.resolve().parent.name + name.removeprefix("cv")
+    return folder / "output" / f"{name}.pdf"
+
+
 def data_dir_of(spec_path: Path) -> Path:
     """The folder with the fact base a spec belongs to: the nearest parent with facts.yaml."""
     for parent in spec_path.resolve().parents:

@@ -1,6 +1,9 @@
+import subprocess
 from pathlib import Path
 
-from cvbuilder.privacy import find_violations, load_terms, terms_from_facts
+import pytest
+
+from cvbuilder.privacy import check_history, find_violations, load_terms, terms_from_facts
 
 FACTS = {
     "person": {
@@ -65,3 +68,24 @@ def test_personal_dir_and_pdfs_are_always_blocked() -> None:
 def test_load_terms_reads_extra_list_and_drops_short_terms(tmp_path: Path) -> None:
     (tmp_path / "privacy.txt").write_text("# comment\nColleague Name\nab\n", encoding="utf-8")
     assert load_terms(tmp_path) == {"Colleague Name"}
+
+
+def test_history_scan_finds_deleted_files_and_commit_messages(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def git(*args: str) -> None:
+        identity = ["-c", "user.name=Test", "-c", "user.email=test@example.com"]
+        subprocess.run(["git", *identity, *args], cwd=tmp_path, check=True, capture_output=True)
+
+    git("init")
+    note = tmp_path / "note.md"
+    note.write_text("I work at Fictional Bank", encoding="utf-8")
+    git("add", ".")
+    git("commit", "-m", "Add note")
+    note.unlink()
+    git("add", ".")
+    git("commit", "-m", "Remove note about Jamie de Vries")
+    monkeypatch.chdir(tmp_path)
+
+    found = check_history({"Fictional Bank", "Jamie de Vries"})
+    assert {violation.path for violation in found} == {"note.md", "commit messages"}

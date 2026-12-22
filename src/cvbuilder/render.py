@@ -2,6 +2,7 @@
 
 import io
 import json
+import unicodedata
 from itertools import groupby
 from pathlib import Path
 from typing import Any
@@ -18,6 +19,10 @@ TEMPLATES_DIR = Path(__file__).parents[2] / "templates"
 
 class PageCountError(ValueError):
     """The CV does not fit on exactly one page."""
+
+
+class UnreadableTextError(ValueError):
+    """Text on the CV cannot be read back from the PDF, so recruitment software would miss it."""
 
 
 def load_labels(language: str) -> dict[str, Any]:
@@ -142,12 +147,28 @@ def _compile(context: dict[str, Any], **options: Any) -> bytes:
 
 
 def render_pdf(spec: CvSpec, facts: FactBase) -> bytes:
-    """Render the CV, or raise PageCountError when it is not exactly one page."""
+    """Render the CV; raise an error when it is not exactly one page of readable text."""
     pdf = _compile(build_context(spec, facts))
-    pages = len(PdfReader(io.BytesIO(pdf)).pages)
-    if pages != 1:
-        raise PageCountError(f"the CV is {pages} pages, but must be exactly 1: cut some content")
+    pages = PdfReader(io.BytesIO(pdf)).pages
+    if len(pages) != 1:
+        raise PageCountError(
+            f"the CV is {len(pages)} pages, but must be exactly 1: cut some content"
+        )
+    if unreadable := missing_text(spec, facts, pages[0].extract_text()):
+        raise UnreadableTextError(f"not readable as text in the PDF: {'; '.join(unreadable)}")
     return pdf
+
+
+def _squash(text: str) -> str:
+    """Drop whitespace and undo ligatures, which differ between the source and the PDF."""
+    return "".join(unicodedata.normalize("NFKC", text).split())
+
+
+def missing_text(spec: CvSpec, facts: FactBase, pdf_text: str) -> list[str]:
+    """Lines that applicant tracking software could not read from the PDF."""
+    readable = _squash(pdf_text)
+    expected = [facts.person.name, *(line.text for line in spec.lines())]
+    return [text for text in expected if _squash(text) not in readable]
 
 
 def render_png(spec: CvSpec, facts: FactBase) -> bytes:

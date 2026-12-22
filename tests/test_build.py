@@ -101,3 +101,29 @@ def test_too_long_cv_is_refused(spec: CvSpec, facts: FactBase) -> None:
 def test_profile_links_show_a_name_and_keep_the_url(spec: CvSpec, facts: FactBase) -> None:
     contact = render.build_context(spec, facts)["contact"]
     assert {"text": "GitHub", "url": "https://github.com/example"} in contact
+
+
+def test_short_tool_name_does_not_match_inside_a_word(spec: CvSpec, facts: FactBase) -> None:
+    spec.projects[0].tools.append("R")  # the facts mention "Rotterdam", not the language R
+    assert grounding.check(spec, facts) == ["tide-tracker: tool R is not in its facts"]
+
+
+def test_notes_do_not_back_a_claim(spec: CvSpec, facts: FactBase) -> None:
+    facts.projects[0].notes = "Never mention Kafka."
+    spec.projects[0].tools.append("Kafka")
+    assert grounding.check(spec, facts) == ["tide-tracker: tool Kafka is not in its facts"]
+
+
+def test_text_missing_from_the_pdf_is_reported(spec: CvSpec, facts: FactBase) -> None:
+    complete = " ".join([facts.person.name, *(line.text for line in spec.lines())])
+    assert render.missing_text(spec, facts, complete) == []
+    assert render.missing_text(spec, facts, complete.replace("container", "")) != []
+
+
+def test_each_application_gets_its_own_pdf_name() -> None:
+    data = Path("personal")
+    assert store.output_path(data / "cvs/general.en.yaml", data).name == "general.en.pdf"
+    assert store.output_path(data / "applications/acme/cv.yaml", data).name == "acme.pdf"
+    assert store.output_path(data / "applications/acme/cv.draft.yaml", data).name == (
+        "acme.draft.pdf"
+    )

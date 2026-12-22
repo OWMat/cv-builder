@@ -4,7 +4,6 @@ This part is deterministic: sources must exist, and numbers and tools must match
 Whether the wording itself is fair still needs a reader.
 """
 
-import json
 import re
 
 from cvbuilder.models import FactBase
@@ -17,6 +16,11 @@ NUMBER = re.compile(r"(?<![\w.,-])\d+(?:[.,]\d+)*(?!\w)")
 def numbers_in(text: str) -> set[str]:
     """Numbers in a text, with thousands separators removed (2,000 and 2.000 become 2000)."""
     return {re.sub(r"[.,](?=\d{3}(?!\d))", "", n).replace(",", ".") for n in NUMBER.findall(text)}
+
+
+def mentions(text: str, term: str) -> bool:
+    """Whether a text names a term as a whole word, so "R" does not match "Report"."""
+    return re.search(rf"(?<!\w){re.escape(term)}(?!\w)", text) is not None
 
 
 def _check_bullet(where: str, bullet: Bullet, allowed: dict[str, str]) -> list[str]:
@@ -32,7 +36,8 @@ def _check_bullet(where: str, bullet: Bullet, allowed: dict[str, str]) -> list[s
 def check(spec: CvSpec, facts: FactBase) -> list[str]:
     """Return every problem found; an empty list means the CV is grounded."""
     problems: list[str] = []
-    all_texts = {entry.id: entry.model_dump_json() for entry in facts.entries()}
+    # `notes` are instructions for the agent ("don't mention X"), so they never back a claim.
+    all_texts = {entry.id: entry.model_dump_json(exclude={"notes"}) for entry in facts.entries()}
     all_texts |= {key: a.model_dump_json() for key, a in facts.achievements().items()}
     if spec.profile:
         problems += _check_bullet("profile", spec.profile, all_texts)
@@ -52,11 +57,10 @@ def check(spec: CvSpec, facts: FactBase) -> list[str]:
             allowed = {a.id: a.model_dump_json() for a in entry.achievements}
             for bullet in item.bullets:
                 problems += _check_bullet(item.ref, bullet, allowed)
-            entry_text = json.dumps(entry.model_dump(mode="json"), ensure_ascii=False)
             problems += [
                 f"{item.ref}: tool {tool} is not in its facts"
                 for tool in item.tools
-                if tool not in entry_text
+                if not mentions(all_texts[entry.id], tool)
             ]
 
     course_ids = {course.id for course in facts.courses}

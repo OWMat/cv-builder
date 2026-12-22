@@ -20,6 +20,15 @@ experience:
         details: [Replaced separate Excel files at 6 warehouses.]
         metrics: {warehouses: 6, weekly_users: 120}
         skills: [Power BI, SQL]
+      - id: harbour-shortage-alert
+        text: Built a daily alert for stock that is about to run out, used by the 6 warehouse planners.
+        details: [Planners used to find shortages when an order could not be picked.]
+        metrics: {planners: 6}
+        skills: [SQL, Python]
+      - id: harbour-definitions
+        text: Agreed one definition of "available stock" with sales, planning and finance.
+        metrics: {departments: 3}
+        skills: [stakeholder management]
   - id: harbour-junior-analyst
     org: Harbour Logistics
     role: Junior Data Analyst
@@ -32,6 +41,11 @@ experience:
         text: Automated the weekly delay analysis in Python, from 6 hours of work to 1.
         metrics: {hours_before: 6, hours_after: 1}
         skills: [Python]
+      - id: harbour-carrier-dashboard
+        text: Sole analyst for the carrier performance dashboard, used in monthly contract talks.
+        details: [Covers 14 carriers.]
+        metrics: {carriers: 14}
+        skills: [Power BI, SQL]
 
 education:
   - id: msc-data-science
@@ -43,7 +57,15 @@ education:
     achievements:
       - id: thesis-forecasting
         text: Thesis comparing 4 models for forecasting container arrivals.
+        details:
+          - The simplest model was nearly as accurate as the best one, and much easier to explain.
         metrics: {models: 4}
+  - id: bsc-econometrics
+    school: Example University
+    degree: BSc Econometrics
+    start: 2019-09
+    end: 2022-07
+    achievements: []
 
 projects:
   - id: tide-tracker
@@ -55,14 +77,23 @@ projects:
     achievements:
       - id: tide-tracker-model
         text: Forecasts water levels at 12 stations from open data, tested on 2,000 days.
+        details: [Compared with a baseline that repeats yesterday's level.]
         metrics: {stations: 12, test_days: 2000}
+  - id: recipe-radar
+    name: Recipe Radar
+    start: 2025-06
+    skills: [Python, scikit-learn]
+    achievements:
+      - id: recipe-radar-search
+        text: Suggests recipes from what is left in the fridge, by comparing 5,000 recipes.
+        metrics: {recipes: 5000}
 
 courses:
   - {id: cert-example, name: Example Data Analyst Certificate, provider: Example}
 
 skills:
   programming: [Python, SQL]
-  tools: [Power BI, DuckDB]
+  tools: [Power BI, DuckDB, scikit-learn]
 
 languages:
   - {language: Dutch, level: Native}

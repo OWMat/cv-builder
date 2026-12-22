@@ -107,6 +107,22 @@ def staged_content(path: str) -> str:
     return result.stdout.decode("utf-8", errors="ignore")
 
 
+def check_history(terms: set[str]) -> list[Violation]:
+    """Check every version of every file and every commit message: a push publishes them all."""
+
+    def git(*args: str) -> str:
+        result = subprocess.run(["git", *args], capture_output=True, check=True)
+        return result.stdout.decode("utf-8", errors="ignore")
+
+    violations: list[Violation] = []
+    for line in git("rev-list", "--objects", "--all").splitlines():
+        sha, _, path = line.partition(" ")
+        if path and git("cat-file", "-t", sha).strip() == "blob":
+            violations += find_violations(path, git("cat-file", "blob", sha), terms)
+    messages = git("log", "--all", "--format=%an %ae %cn %ce %B")
+    return violations + find_violations("commit messages", messages, terms)
+
+
 def check_staged(terms: set[str]) -> list[Violation]:
     violations: list[Violation] = []
     for path in staged_files():
