@@ -66,20 +66,13 @@ class Dated(Entry):
         return self
 
 
-class EarlierRole(StrictModel):
-    """A previous title within the same job, e.g. before a promotion."""
-
-    role: str
-    start: YearMonth
-    end: YearMonth
-
-
 class Experience(Dated):
+    """One role. A promotion gets its own entry with the same `org`."""
+
     id: FactId
     org: str
-    role: str  # current or last title
+    role: str
     team: str | None = None
-    earlier_roles: list[EarlierRole] = []
     location: str | None = None
     summary: str | None = None
     achievements: list[Achievement] = []
