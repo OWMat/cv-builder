@@ -13,10 +13,29 @@ to ask about the work, and the user recognises themselves in every line.
 
 `personal/facts.yaml` with its `notes`, `personal/decisions.md` (the user's choices win over
 everything below), the current CV spec if there is one, and [examples.md](examples.md). Run
-`uv run cv lines <spec>` to see which lines are approved. Without `personal/`, use `examples/`.
+`uv run cv lines <spec>` to see which lines are approved.
 
 For a vacancy, save it as `personal/applications/<company-role>/vacancy.md` and write the CV as
 `cv.yaml` in that folder. If a link cannot be opened, ask for the text.
+
+## Two ways of working
+
+- **Line by line:** the default for improving an existing CV. Follow the next section.
+- **Whole CV:** for a new CV or a vacancy. Follow steps 2 to 6.
+
+## Line by line
+
+Go through the CV from top to bottom, one line per message:
+
+1. Show the current line and say in a sentence or two what works and what holds it back.
+2. Give 2 or 3 options that differ in angle, not only in wording. Say what each one does for a
+   reader, and which you would pick. Keeping the current line is always an option.
+3. If one missing fact would clearly lift the line, ask that single question, with an example answer.
+4. When the user chooses or mixes options, put the line in the spec, run `cv check`, approve it with
+   `cv approve`, save any new fact in the log and `facts.yaml`, and go on to the next line.
+
+Do not touch other lines along the way. At the end, build the PDF, look at the page as a whole and
+run the critic once.
 
 ## 2. Close the gaps, once
 

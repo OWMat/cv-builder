@@ -62,7 +62,6 @@ def test_clean_file_passes() -> None:
 def test_personal_dir_and_pdfs_are_always_blocked() -> None:
     assert find_violations("personal/facts.yaml", "", set())
     assert find_violations("output/cv.pdf", "", set())
-    assert find_violations("examples/output/example.pdf", "", set()) == []
 
 
 def test_load_terms_reads_extra_list_and_drops_short_terms(tmp_path: Path) -> None:

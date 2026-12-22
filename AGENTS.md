@@ -7,7 +7,7 @@ which every claim is backed by a fact. [README.md](README.md) explains the desig
 
 ## Where things are
 
-- `personal/` (real data, gitignored) and `examples/` (fictional, public) have the same layout:
+- `personal/` (real data, gitignored):
   - `log/<year>.md`: dated raw notes. Those below `<!-- synced -->` are not in the fact base yet.
   - `facts.yaml`: everything the user has done, in English, with stable IDs. The only source for CVs.
   - `cvs/*.yaml`, `applications/<folder>/cv.yaml`: one CV each. Every line cites fact IDs.
@@ -22,7 +22,7 @@ Use the `/cv` skill for any CV text, however small the change.
 
 - Never invent a fact, number, tool or date. If something is missing, ask.
 - Approved lines change only when the user asks for it.
-- Nothing from `personal/` leaves that folder: not in code, tests, examples, commit messages or on
+- Nothing from `personal/` leaves that folder: not in code, tests, commit messages or on
   GitHub. The pre-commit hook helps, but check each staged diff yourself. Before a push, run
   `uv run cv privacy-check --history`.
 - A CV is exactly one page, at least 10pt, with margins of about 1.5cm. Cut content, not size.
@@ -31,5 +31,5 @@ Use the `/cv` skill for any CV text, however small the change.
 ## Code
 
 Python 3.12, uv, ruff, pytest. Before a commit: `uv run ruff check`, `uv run ruff format`,
-`uv run pytest`. Tests use only `examples/`. `personal/` is its own local git repository, without a
+`uv run pytest`. Tests use only `tests/data/` (fictional). `personal/` is its own local git repository, without a
 remote: commit there before and after changing the CV or the facts. Never add a remote to it.

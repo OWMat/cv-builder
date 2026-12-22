@@ -18,5 +18,3 @@ jobs:
       - run: uv run ruff check
       - run: uv run ruff format --check
       - run: uv run pytest
-      - name: Build the fictional example CV
-        run: uv run cv build examples/cvs/general.en.yaml

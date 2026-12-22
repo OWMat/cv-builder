@@ -5,10 +5,6 @@
 Turns a log of what I did at work, in projects and in courses into one-page CVs, tailored per
 vacancy. AI writes the text; plain Python code checks that it stays true.
 
-<img src="docs/example-cv.png" alt="One-page example CV of a fictional data analyst" width="600">
-
-*Built from the fictional data in [`examples/`](examples/).*
-
 ## Why
 
 Language models write fluent CVs, but they also invent numbers, inflate claims and quietly change
@@ -46,22 +42,25 @@ flowchart LR
 The checks have a limit: they catch a wrong number, not a sentence that exaggerates in words. That
 judgement stays with me.
 
-## Try it
+## Use it for your own CV
 
 Requires [uv](https://docs.astral.sh/uv/). PDFs are made with [Typst](https://typst.app), which is
 installed along with the Python packages.
 
-```sh
-uv sync
-uv run cv check examples/cvs/general.en.yaml
-uv run cv build examples/cvs/general.en.yaml --png    # writes to examples/output/
-```
+1. Run `uv sync`, and turn on the privacy hook with `git config core.hooksPath hooks`.
+2. Put your facts in `personal/facts.yaml`; [`models.py`](src/cvbuilder/models.py) describes the
+   fields, and `uv run cv validate` checks them.
+3. Open the folder in [Claude Code](https://claude.com/claude-code) and type `/cv`, with a vacancy if
+   you have one. The instructions are in [`.claude/skills/cv/`](.claude/skills/cv/SKILL.md).
 
-Change `120 weekly users` to `500` in the example and the check refuses it:
+`personal/` is ignored by git. The hook also blocks commits that contain names, contact details or
+employers from your own fact base.
+
+When a CV claims something the facts don't support, the check refuses it:
 
 ```text
-examples/cvs/general.en.yaml: 1 problem(s)
-  harbour-medior-analyst: number 500 is not in its sources
+general.en.yaml: 1 problem(s)
+  data-analyst: number 500 is not in its sources
 ```
 
 | Command | What it does |
@@ -71,16 +70,6 @@ examples/cvs/general.en.yaml: 1 problem(s)
 | `cv lines`, `cv approve`, `cv release` | shows, locks and unlocks lines |
 | `cv compare` | shows old next to new, or two unnamed images with `--blind` |
 | `cv privacy-check` | looks for personal data in staged files, or in all commits with `--history` |
-
-## Use it for your own CV
-
-1. Copy `examples/facts.yaml` to `personal/facts.yaml` and fill in your own facts.
-2. Turn on the privacy hook: `git config core.hooksPath hooks`.
-3. Open the folder in [Claude Code](https://claude.com/claude-code) and type `/cv`, with a vacancy if
-   you have one. The instructions are in [`.claude/skills/cv/`](.claude/skills/cv/SKILL.md).
-
-`personal/` is ignored by git. The hook also blocks commits that contain names, contact details or
-employers from your own fact base.
 
 ## Development
 

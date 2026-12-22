@@ -70,10 +70,10 @@ def test_draft_is_held_to_the_approvals_of_the_cv_it_replaces() -> None:
 
 
 def test_cli_refuses_a_cv_with_a_changed_approved_line(tmp_path: Path) -> None:
-    examples = Path(__file__).parents[1] / "examples"
-    (tmp_path / "facts.yaml").write_bytes((examples / "facts.yaml").read_bytes())
+    data = Path(__file__).parent / "data"
+    (tmp_path / "facts.yaml").write_bytes((data / "facts.yaml").read_bytes())
     spec_path = tmp_path / "general.en.yaml"
-    text = (examples / "cvs" / "general.en.yaml").read_text(encoding="utf-8")
+    text = (data / "cvs" / "general.en.yaml").read_text(encoding="utf-8")
     spec_path.write_text(text, encoding="utf-8")
     run = CliRunner().invoke
 

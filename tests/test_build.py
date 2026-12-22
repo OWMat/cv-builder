@@ -7,20 +7,20 @@ from cvbuilder import grounding, render, store
 from cvbuilder.models import FactBase
 from cvbuilder.spec import Bullet, CvSpec
 
-EXAMPLES = Path(__file__).parents[1] / "examples"
+DATA = Path(__file__).parent / "data"
 
 
 @pytest.fixture
 def facts() -> FactBase:
-    return store.load_facts(EXAMPLES / "facts.yaml")
+    return store.load_facts(DATA / "facts.yaml")
 
 
 @pytest.fixture
 def spec() -> CvSpec:
-    return store.load_spec(EXAMPLES / "cvs" / "general.en.yaml")
+    return store.load_spec(DATA / "cvs" / "general.en.yaml")
 
 
-def test_example_is_grounded(spec: CvSpec, facts: FactBase) -> None:
+def test_valid_cv_is_grounded(spec: CvSpec, facts: FactBase) -> None:
     assert grounding.check(spec, facts) == []
 
 
@@ -87,7 +87,7 @@ def test_roles_at_one_employer_are_grouped(spec: CvSpec, facts: FactBase) -> Non
 
 
 @pytest.mark.parametrize("language", ["en", "nl"])
-def test_example_fits_one_page(spec: CvSpec, facts: FactBase, language: str) -> None:
+def test_valid_cv_fits_one_page(spec: CvSpec, facts: FactBase, language: str) -> None:
     spec.language = language
     assert render.render_pdf(spec, facts).startswith(b"%PDF")
 

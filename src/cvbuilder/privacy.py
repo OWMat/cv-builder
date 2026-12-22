@@ -15,7 +15,6 @@ PERSONAL_DIR = Path("personal")
 MIN_TERM_LENGTH = 4  # shorter strings cause too many false alarms
 # A city is not identifying on its own; the GitHub account is where the repo itself lives.
 CONTACT_KEYS_TO_SKIP = {"city", "github"}
-ALLOWED_PDF_DIR = "examples/"
 
 
 @dataclass(frozen=True)
@@ -80,8 +79,8 @@ def find_violations(path: str, content: str, terms: set[str]) -> list[Violation]
     """Check one file's path and text content against the sensitive terms."""
     if path.startswith(f"{PERSONAL_DIR.as_posix()}/"):
         return [Violation(path, "file lives in personal/")]
-    if path.lower().endswith(".pdf") and not path.startswith(ALLOWED_PDF_DIR):
-        return [Violation(path, f"PDF outside {ALLOWED_PDF_DIR} (could be a real CV)")]
+    if path.lower().endswith(".pdf"):
+        return [Violation(path, "PDF (could be a real CV)")]
     lowered = content.lower()
     return [
         Violation(path, f"contains personal term '{term}'")
