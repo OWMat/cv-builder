@@ -6,6 +6,7 @@ from pathlib import Path
 import yaml
 
 from cvbuilder.models import FactBase
+from cvbuilder.spec import CvSpec
 
 PERSONAL_DIR = Path("personal")
 EXAMPLES_DIR = Path("examples")
@@ -26,3 +27,15 @@ def read_yaml(path: Path) -> dict:
 
 def load_facts(path: Path | None = None) -> FactBase:
     return FactBase.model_validate(read_yaml(path or data_dir() / "facts.yaml"))
+
+
+def load_spec(path: Path) -> CvSpec:
+    return CvSpec.model_validate(read_yaml(path))
+
+
+def data_dir_of(spec_path: Path) -> Path:
+    """The folder with the fact base a spec belongs to: the nearest parent with facts.yaml."""
+    for parent in spec_path.resolve().parents:
+        if (parent / "facts.yaml").exists():
+            return parent
+    raise FileNotFoundError(f"no facts.yaml found in the folders above {spec_path}")

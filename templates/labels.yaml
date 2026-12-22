@@ -1,0 +1,26 @@
+en:
+  sections:
+    profile: Profile
+    experience: Experience
+    projects: Projects
+    education: Education
+    courses: Certifications
+    skills: Skills
+  months: [Jan, Feb, Mar, Apr, May, Jun, Jul, Aug, Sep, Oct, Nov, Dec]
+  present: Present
+  grade: Grade
+  languages: Languages
+  words: {}
+nl:
+  sections:
+    profile: Profiel
+    experience: Werkervaring
+    projects: Projecten
+    education: Opleiding
+    courses: Certificaten
+    skills: Vaardigheden
+  months: [jan, feb, mrt, apr, mei, jun, jul, aug, sep, okt, nov, dec]
+  present: heden
+  grade: Cijfer
+  languages: Talen
+  words: {Dutch: Nederlands, English: Engels, Native: Moedertaal, Fluent: Vloeiend}

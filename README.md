@@ -4,7 +4,7 @@ An AI-assisted CV builder: I log what I did (at work, in projects, in courses), 
 structured into a fact base, and one-page CVs in English or Dutch are built from it,
 tailored per vacancy.
 
-Work in progress. Example output and full usage follow once rendering is in place.
+Work in progress: building and checking CVs works, tailoring per vacancy comes next.
 
 ## How it works
 
@@ -25,6 +25,21 @@ git config core.hooksPath hooks      # enable the privacy pre-commit hook
 uv run pytest                        # run the tests
 uv run cv --help
 ```
+
+## Usage
+
+Try it with the fictional example:
+
+```sh
+uv run cv check examples/cvs/general.en.yaml         # is every claim backed by a fact?
+uv run cv build examples/cvs/general.en.yaml --png   # PDF and image in examples/output/
+```
+
+`build` refuses to make a CV when a claim has no source, when a number, tool or skill does not
+match the fact base, or when the result is not exactly one page. Whether the wording itself is
+fair still needs a human eye.
+
+In Claude Code, `/sharpen` helps turn facts into strong bullets.
 
 ## Personal data
 
