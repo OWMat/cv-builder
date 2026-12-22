@@ -1,62 +1,35 @@
 # cv-builder: instructions for the coding agent
 
-An AI-assisted CV builder: the user logs what they did (at work, in projects, in courses),
-that log is structured into a fact base, and one-page CVs in English or Dutch are built from
-it, tailored per vacancy. See [README.md](README.md).
+Turns a log of what the user did into one-page CVs in English or Dutch, tailored per vacancy, in
+which every claim is backed by a fact. [README.md](README.md) explains the design.
 
-## Instruction files
+`CLAUDE.md` only imports this file; edit `AGENTS.md`.
 
-Instructions live in `AGENTS.md` (read by Codex CLI, Copilot, Cursor and others). The
-`CLAUDE.md` next to it contains only `@AGENTS.md`, which Claude Code follows as an import.
-Edit only `AGENTS.md`.
+## Where things are
 
-## Starting a session
+- `personal/` (real data, gitignored) and `examples/` (fictional, public) have the same layout:
+  - `log/<year>.md`: dated raw notes. Those below `<!-- synced -->` are not in the fact base yet.
+  - `facts.yaml`: everything the user has done, in English, with stable IDs. The only source for CVs.
+  - `cvs/*.yaml`, `applications/<folder>/cv.yaml`: one CV each. Every line cites fact IDs.
+- `personal/decisions.md`: the user's lasting choices about their CV. `personal/HANDOFF.md`: current
+  status and next step. Read both before CV work; update them when something changes.
+- `src/cvbuilder/`: the `cv` command (`uv run cv --help`), deterministic code without AI.
+- `.claude/skills/cv/`: how to write a CV. `.claude/agents/cv-critic.md`: the independent reader.
 
-Read `personal/HANDOFF.md` first if it exists: current state, the user's decisions and next steps.
-Update it at the end of a session.
+Use the `/cv` skill for any CV text, however small the change.
 
-## Design
+## Rules without exceptions
 
-Three layers of data, in `personal/` (real, gitignored) or `examples/` (fictional, public):
-
-1. **Log** `log/<year>.md`: dated free-text notes. Notes after `<!-- synced -->` are new.
-2. **Fact base** `facts.yaml`: everything the user has done, with stable IDs and numbers.
-   The single source of truth, in English, with no length limit.
-3. **CV spec** `cvs/*.yaml` or `applications/<folder>/cv.yaml`: one CV. It holds the
-   language, section order, profile and chosen entries. Every bullet lists its `sources`
-   (fact IDs). Names, dates, employers and schools are referenced from the fact base,
-   never retyped.
-
-Code lives in `src/cvbuilder/` (Python 3.12, uv, ruff, pytest). Rendering uses Typst
-(`templates/`). The `cv` CLI (`uv run cv --help`) is deterministic. AI steps run as
-Claude Code commands and agents in `.claude/` for now (`/sharpen` writes bullets, the
-`cv-critic` agent reviews a CV); later they move to Python behind one
-function in `llm.py`.
-
-## CV content rules
-
-- Never invent facts, numbers, tools or dates. If a metric is missing, ask the user.
-- Every bullet in a CV spec cites the fact IDs it is based on. Run `uv run cv check` after
-  writing one.
-- One project is one bullet. Write bullets with the method in `.claude/commands/sharpen.md`:
-  the user's wording is raw material to improve, not text to copy.
-- Bullets: strong verb + impact, quantified where the facts allow, at most 2 lines.
-  At most 4 bullets for the current role, 2–3 for older ones.
-- A CV is exactly one page. Never go below a 10pt font or ~1.5cm margins: cut content
-  instead, and when adding something, suggest what to cut.
-- Dutch CVs: natural Dutch, not a literal translation; keep the English tech terms Dutch
-  recruiters use (Python, SQL, dashboarding).
+- Never invent a fact, number, tool or date. If something is missing, ask.
+- Approved lines change only when the user asks for it.
+- Nothing from `personal/` leaves that folder: not in code, tests, examples, commit messages or on
+  GitHub. The pre-commit hook helps, but check each staged diff yourself. Before a push, run
+  `uv run cv privacy-check --history`.
+- A CV is exactly one page, at least 10pt, with margins of about 1.5cm. Cut content, not size.
 - No photo, date of birth or marital status unless the user asks.
 
-## Working agreements
+## Code
 
-- **Personal data:** the user's real CV content lives in `personal/`, which git ignores.
-  Never commit or publish it; the repository holds only code, templates and a fictional
-  example CV. The pre-commit hook (`hooks/pre-commit`, enabled with
-  `git config core.hooksPath hooks`) runs `cv privacy-check`; still check every staged diff
-  yourself before a commit. Tests and CI use only `examples/`.
-- **Secrets:** API keys live only in `.env` (gitignored). Never print them.
-- **AI provider:** keep every call to a language model behind one small function, so the
-  provider (Anthropic, OpenAI, a local model) can be swapped in one place.
-- **Public repository:** this project is meant for the user's public GitHub; publish
-  nothing without the user's explicit go-ahead. Ask before committing or adding dependencies.
+Python 3.12, uv, ruff, pytest. Before a commit: `uv run ruff check`, `uv run ruff format`,
+`uv run pytest`. Tests use only `examples/`. `personal/` is its own local git repository, without a
+remote: commit there before and after changing the CV or the facts. Never add a remote to it.
