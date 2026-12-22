@@ -50,9 +50,12 @@ def _contact_items(facts: FactBase) -> list[dict[str, str | None]]:
         items.append({"text": contact.phone, "url": None})
     if contact.email:
         items.append({"text": contact.email, "url": f"mailto:{contact.email}"})
-    for url in (contact.linkedin, contact.github, contact.website):
+    # Profile URLs are long, so show a clickable name instead.
+    for name, url in (("LinkedIn", contact.linkedin), ("GitHub", contact.github)):
         if url:
-            items.append({"text": _short_url(url), "url": url})
+            items.append({"text": name, "url": url})
+    if contact.website:
+        items.append({"text": _short_url(contact.website), "url": contact.website})
     return items
 
 
@@ -90,7 +93,6 @@ def build_context(spec: CvSpec, facts: FactBase) -> dict[str, Any]:
             "url": entries[item.ref].link,
             "link": _short_url(entries[item.ref].link or ""),
             "tools": ", ".join(item.tools),
-            "period": format_period(entries[item.ref].start, entries[item.ref].end, labels),
             "bullets": _bullets(item),
         }
         for item in spec.projects

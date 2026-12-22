@@ -36,7 +36,7 @@
   #text(size: 21pt, weight: "bold", cv.name)
   #v(-0.5em)
   #text(size: 9.5pt, cv.contact.map(c => {
-    if c.url == none { c.text } else { link(c.url, c.text) }
+    if c.url == none { c.text } else { link(c.url, underline(offset: 2pt, c.text)) }
   }).join("  |  "))
 ]
 
@@ -63,7 +63,7 @@
         if p.url != none [ | #link(p.url, p.link)]
         if p.tools != "" [ | #emph(p.tools)]
       },
-      p.period,
+      none,
     )
     bullets(p.bullets)
   },

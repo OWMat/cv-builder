@@ -96,3 +96,8 @@ def test_too_long_cv_is_refused(spec: CvSpec, facts: FactBase) -> None:
     spec.experience[0].bullets *= 60
     with pytest.raises(render.PageCountError, match="cut some content"):
         render.render_pdf(spec, facts)
+
+
+def test_profile_links_show_a_name_and_keep_the_url(spec: CvSpec, facts: FactBase) -> None:
+    contact = render.build_context(spec, facts)["contact"]
+    assert {"text": "GitHub", "url": "https://github.com/example"} in contact
