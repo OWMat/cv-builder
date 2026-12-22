@@ -1,6 +1,6 @@
 ---
-name: cv-critic
-description: Reads a finished CV with fresh eyes, as a recruiter and hiring manager. Give it only the CV image and, if there is one, the vacancy.
+name: recruiter
+description: Reads a finished CV with fresh eyes. Give it only the CV image and, if there is one, the vacancy.
 tools: Read
 ---
 

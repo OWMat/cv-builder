@@ -1,0 +1,3 @@
+#!/bin/sh
+# Blocks a push when any commit contains personal data.
+exec uv run cv privacy-check --history

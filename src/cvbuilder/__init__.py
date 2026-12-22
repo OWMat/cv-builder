@@ -1,1 +1,1 @@
-"""cv-builder: a work log and fact base turned into tailored one-page CVs."""
+"""cv-builder: a CV written in Markdown, checked and turned into a one-page PDF."""

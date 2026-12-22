@@ -2,80 +2,93 @@
 
 [![CI](https://github.com/OWMat/cv-builder/actions/workflows/ci.yml/badge.svg)](https://github.com/OWMat/cv-builder/actions/workflows/ci.yml)
 
-Turns a log of what I did at work, in projects and in courses into one-page CVs, tailored per
-vacancy. AI writes the text; plain Python code checks that it stays true.
+AI writes a one-page CV from plain notes about what I did, and tailors it to a vacancy. Separate
+checks keep it true, and keep my personal data off GitHub.
 
-## Why
+## Write freely, check afterwards
 
-Language models write fluent CVs, but they also invent numbers, inflate claims and quietly change
-text you were happy with. I wanted the fluency without those problems, so the two jobs are split:
+Language models write fluent CVs, but they also invent numbers and inflate claims. My first version
+prevented that with rules: every line had to cite its sources, and approved lines were locked. The
+checks worked, but the text did not get better: every rewrite reshuffled the same phrases.
 
-| AI (Claude Code) | Python (`cv` command) |
-|---|---|
-| asks for missing facts | rejects claims without a source |
-| picks the evidence for a vacancy | rejects numbers and tools that don't match the facts |
-| writes the whole CV | rejects changes to lines I approved |
-| reads the result as a critical recruiter | rejects a PDF that isn't one page of readable text |
+This version separates the two jobs. The writer gets the facts and a goal, nothing else. Checking
+happens afterwards, by others who never see how the text came about:
 
-## How it works
+| Who | Sees | Question |
+|---|---|---|
+| Writer (AI) | the facts and the vacancy | What is the strongest true CV? |
+| Fact-checker (AI) | the facts and the CV | Does every claim hold, including how strong it is? |
+| Recruiter (AI) | only the finished page and the vacancy | Would I invite this person? |
+| Python | the facts and the CV | Is every number in the facts? Is it one readable page? |
+| Me | everything | Is this me? |
 
 ```mermaid
 flowchart LR
-    log[Work log] --> facts[Fact base]
-    facts --> draft[CV draft]
-    vacancy[Vacancy] --> draft
-    draft --> check{Python checks}
-    check -- fails --> draft
-    check -- passes --> critic[Independent critic]
-    critic --> choice[I choose, line by line]
-    choice --> pdf[One-page PDF]
+    facts[facts.md] --> writer[Writer]
+    vacancy[Vacancy] --> writer
+    writer --> cv[cv.md]
+    cv --> python[Python: numbers, one page]
+    python --> pdf[PDF]
+    cv --> checker[Fact-checker]
+    pdf --> recruiter[Recruiter]
+    checker -- problems --> writer
+    recruiter -- doubts --> writer
 ```
 
-- **Every line cites its facts.** A CV is a YAML file whose lines point to IDs in the fact base. This
-  is called *grounding*: tying generated text to a source you can check.
-- **Approved lines are locked.** Once I approve a line, `cv check` and `cv build` fail if it changes.
-- **The critic knows nothing.** It sees only the finished page and the vacancy, not the writing
-  instructions, because a reviewer who shares the writer's rules also shares its blind spots.
-- **Versions can be compared blind.** `cv compare --blind` saves two CVs as unnamed images, so
-  I judge the text and not which one is new.
+Checking AI output with a second model that has its own, limited context is known as *LLM as a
+judge*. It catches what code cannot, such as "helped" turning into "led". It can also be wrong, so it
+advises and I decide.
 
-The checks have a limit: they catch a wrong number, not a sentence that exaggerates in words. That
-judgement stays with me.
+## What it looks like
+
+The CV is a Markdown file that I can edit myself. Text after `||` goes to the right of the page.
+
+```markdown
+### **Harbour Logistics** || Rotterdam
+
+#### **Data Analyst** | *Power BI, SQL* || Mar 2025 – Present
+
+- Built the central stock report with one colleague; 6 warehouses and 500 weekly users rely on it
+```
+
+`cv build` picks the largest font size that fits on one page. If a number is not in the facts, it says
+so:
+
+```text
+$ uv run cv build
+Built personal/Jamie de Vries - CV.pdf
+Not in facts.md, so check before you send this CV:
+  500 in: Built the central stock report with one colleague; 6 warehouses and 500 weekly users rely on it
+```
+
+## Privacy
+
+Everything personal lives in `personal/`, which git ignores. As a second lock, git hooks search every
+commit and every push for my name, contact details and employers. PDFs and images are always blocked,
+because they can't be searched reliably. If the list of search terms is missing, the hook refuses
+instead of letting everything through.
+
+The AI steps run in Claude Code, so the notes do go to the AI provider.
 
 ## Use it for your own CV
 
-Requires [uv](https://docs.astral.sh/uv/). PDFs are made with [Typst](https://typst.app), which is
-installed along with the Python packages.
+You need [uv](https://docs.astral.sh/uv/) and [Claude Code](https://claude.com/claude-code).
 
-1. Run `uv sync`, and turn on the privacy hook with `git config core.hooksPath hooks`.
-2. Put your facts in `personal/facts.yaml`; [`models.py`](src/cvbuilder/models.py) describes the
-   fields, and `uv run cv validate` checks them.
-3. Open the folder in [Claude Code](https://claude.com/claude-code) and type `/cv`, with a vacancy if
-   you have one. The instructions are in [`.claude/skills/cv/`](.claude/skills/cv/SKILL.md).
+1. Run `uv sync`, and turn on the privacy hooks with `git config core.hooksPath hooks`.
+2. Write down what you did in `personal/facts.md`, in any form.
+3. List your name and employers in `personal/privacy.txt`, one per line.
+4. Open the folder in Claude Code and type `/cv`, with a vacancy if you have one.
 
-`personal/` is ignored by git. The hook also blocks commits that contain names, contact details or
-employers from your own fact base.
+## Code
 
-When a CV claims something the facts don't support, the check refuses it:
-
-```text
-general.en.yaml: 1 problem(s)
-  data-analyst: number 500 is not in its sources
-```
-
-| Command | What it does |
+| Where | What |
 |---|---|
-| `cv validate` | checks the fact base against its schema |
-| `cv check` / `cv build` | checks a CV / also makes the PDF |
-| `cv lines`, `cv approve`, `cv release` | shows, locks and unlocks lines |
-| `cv compare` | shows old next to new, or two unnamed images with `--blind` |
-| `cv privacy-check` | looks for personal data in staged files, or in all commits with `--history` |
-
-## Development
+| [`.claude/`](.claude) | the instructions for the writer, the fact-checker and the recruiter |
+| [`document.py`](src/cvbuilder/document.py), [`render.py`](src/cvbuilder/render.py) | Markdown to a one-page PDF, with [Typst](https://typst.app) |
+| [`facts.py`](src/cvbuilder/facts.py) | the number check |
+| [`privacy.py`](src/cvbuilder/privacy.py) | the search for personal data |
 
 ```sh
 uv run pytest
 uv run ruff check && uv run ruff format --check
 ```
-
-Built with Python 3.12, Pydantic, Typer and Typst, together with Claude Code.

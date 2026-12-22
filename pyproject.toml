@@ -1,15 +1,13 @@
 [project]
 name = "cvbuilder"
 version = "0.1.0"
-description = "AI-assisted CV builder: a work log and fact base turned into tailored one-page CVs"
+description = "AI writes a one-page CV from plain notes; separate checks keep it true and private"
 authors = [
     { name = "OWMat", email = "66847467+OWMat@users.noreply.github.com" }
 ]
 requires-python = ">=3.12"
 dependencies = [
-    "pydantic>=2.14.4",
     "pypdf>=7.4.2",
-    "pyyaml>=6.0.5",
     "typer>=0.29.5",
     "typst>=0.15.2",
 ]
