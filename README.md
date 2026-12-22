@@ -2,46 +2,37 @@
 
 [![CI](https://github.com/OWMat/cv-builder/actions/workflows/ci.yml/badge.svg)](https://github.com/OWMat/cv-builder/actions/workflows/ci.yml)
 
-AI writes a one-page CV from plain notes about what I did, and tailors it to a vacancy. Separate
-checks keep it true, and keep my personal data off GitHub.
+Turns a CV in Markdown into a one-page PDF, checks its numbers against my own notes, and keeps my
+personal data off GitHub.
 
-## Write freely, check afterwards
+## Why
 
-Language models write fluent CVs, but they also invent numbers and inflate claims. My first version
-prevented that with rules: every line had to cite its sources, and approved lines were locked. The
-checks worked, but the text did not get better: every rewrite reshuffled the same phrases.
-
-This version separates the two jobs. The writer gets the facts and a goal, nothing else. Checking
-happens afterwards, by others who never see how the text came about:
-
-| Who | Sees | Question |
-|---|---|---|
-| Writer (AI) | the facts and the vacancy | What is the strongest true CV? |
-| Fact-checker (AI) | the facts and the CV | Does every claim hold, including how strong it is? |
-| Recruiter (AI) | only the finished page and the vacancy | Would I invite this person? |
-| Python | the facts and the CV | Is every number in the facts? Is it one readable page? |
-| Me | everything | Is this me? |
+Keeping a CV up to date in Word means fighting the layout, and after a few versions for different
+vacancies it is hard to say whether every number is still right. I wanted my CV to work like code:
+plain text, checked automatically, and built with one command.
 
 ```mermaid
 flowchart LR
-    facts[facts.md] --> writer[Writer]
-    vacancy[Vacancy] --> writer
-    writer --> cv[cv.md]
-    cv --> python[Python: numbers, one page]
-    python --> pdf[PDF]
-    cv --> checker[Fact-checker]
-    pdf --> recruiter[Recruiter]
-    checker -- problems --> writer
-    recruiter -- doubts --> writer
+    notes[facts.md<br>what I did] --> check
+    cv[cv.md<br>the CV] --> check{Numbers match?}
+    cv --> fit[Fit to one page] --> pdf[PDF]
+    check -- no --> warn[Warning with the line]
 ```
 
-Checking AI output with a second model that has its own, limited context is known as *LLM as a
-judge*. It catches what code cannot, such as "helped" turning into "led". It can also be wrong, so it
-advises and I decide.
+## What it does
+
+- **Fits one page.** It tries font sizes from large to small and keeps the largest that fits. If even the
+  smallest is too long, it refuses.
+- **Checks the numbers.** Every number on the CV has to appear in my notes, however it is written: 2,000,
+  2.000 and 2000 are the same.
+- **Stays readable for recruitment software.** The text is read back from the PDF and compared with the
+  source.
+- **Keeps personal data private.** Git hooks search every commit and push for my name, contact details and
+  employers.
 
 ## What it looks like
 
-The CV is a Markdown file that I can edit myself. Text after `||` goes to the right of the page.
+The CV is a Markdown file. Text after `||` goes to the right of the page.
 
 ```markdown
 ### **Harbour Logistics** || Rotterdam
@@ -51,8 +42,7 @@ The CV is a Markdown file that I can edit myself. Text after `||` goes to the ri
 - Built the central stock report with one colleague; 6 warehouses and 500 weekly users rely on it
 ```
 
-`cv build` picks the largest font size that fits on one page. If a number is not in the facts, it says
-so:
+If a number is not in the notes, the build says so:
 
 ```text
 $ uv run cv build
@@ -63,30 +53,33 @@ Not in facts.md, so check before you send this CV:
 
 ## Privacy
 
-Everything personal lives in `personal/`, which git ignores. As a second lock, git hooks search every
-commit and every push for my name, contact details and employers. PDFs and images are always blocked,
-because they can't be searched reliably. If the list of search terms is missing, the hook refuses
+Everything personal lives in `personal/`, which git ignores. The hooks are a second lock. They also find a
+name that is split over two lines or a phone number with other spacing, and they block PDFs and images,
+because those can't be searched reliably. If the list of search terms is missing, the hook refuses
 instead of letting everything through.
-
-The AI steps run in Claude Code, so the notes do go to the AI provider.
 
 ## Use it for your own CV
 
-You need [uv](https://docs.astral.sh/uv/) and [Claude Code](https://claude.com/claude-code).
+You need [uv](https://docs.astral.sh/uv/).
 
 1. Run `uv sync`, and turn on the privacy hooks with `git config core.hooksPath hooks`.
 2. Write down what you did in `personal/facts.md`, in any form.
 3. List your name and employers in `personal/privacy.txt`, one per line.
-4. Open the folder in Claude Code and type `/cv`, with a vacancy if you have one.
+4. Write your CV in `personal/cv.md`; [`tests/data/cv.md`](tests/data/cv.md) is a fictional example.
+5. Run `uv run cv build`.
+
+[`.claude/`](.claude) has optional [Claude Code](https://claude.com/claude-code) instructions for going
+through the text, including a fact-checker and a recruiter as second readers. With those, your notes and
+CV are sent to the AI provider.
 
 ## Code
 
 | Where | What |
 |---|---|
-| [`.claude/`](.claude) | the instructions for the writer, the fact-checker and the recruiter |
-| [`document.py`](src/cvbuilder/document.py), [`render.py`](src/cvbuilder/render.py) | Markdown to a one-page PDF, with [Typst](https://typst.app) |
-| [`facts.py`](src/cvbuilder/facts.py) | the number check |
-| [`privacy.py`](src/cvbuilder/privacy.py) | the search for personal data |
+| [`document.py`](src/cvbuilder/document.py) | reads the Markdown |
+| [`render.py`](src/cvbuilder/render.py), [`cv.typ`](templates/cv.typ) | make the one-page PDF, with [Typst](https://typst.app) |
+| [`facts.py`](src/cvbuilder/facts.py) | checks the numbers |
+| [`privacy.py`](src/cvbuilder/privacy.py) | searches for personal data |
 
 ```sh
 uv run pytest

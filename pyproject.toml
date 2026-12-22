@@ -1,7 +1,7 @@
 [project]
 name = "cvbuilder"
 version = "0.1.0"
-description = "AI writes a one-page CV from plain notes; separate checks keep it true and private"
+description = "Turns a CV in Markdown into a one-page PDF, checks its numbers and keeps personal data private"
 authors = [
     { name = "OWMat", email = "66847467+OWMat@users.noreply.github.com" }
 ]

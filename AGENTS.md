@@ -2,7 +2,7 @@
 
 **Goal:** the best possible CV: strong, true, and good enough to get the user invited.
 
-Write freely from the facts, then check. Use the `/cv` skill for this.
+Go through the CV with the user, section by section: offer options, the user chooses. Use the `/cv` skill.
 
 - `personal/facts.md`: everything that is true about the user, in plain words.
 - `personal/cv.md`: the CV. The user may edit it too, so read it again before changing it.
