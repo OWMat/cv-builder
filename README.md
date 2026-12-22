@@ -1,49 +1,92 @@
-# cv-builder
+# CV Builder
 
-An AI-assisted CV builder: I log what I did (at work, in projects, in courses), the log is
-structured into a fact base, and one-page CVs in English or Dutch are built from it,
-tailored per vacancy.
+[![CI](https://github.com/OWMat/cv-builder/actions/workflows/ci.yml/badge.svg)](https://github.com/OWMat/cv-builder/actions/workflows/ci.yml)
 
-Work in progress: building and checking CVs works, tailoring per vacancy comes next.
+Turns a log of what I did at work, in projects and in courses into one-page CVs, tailored per
+vacancy. AI writes the text; plain Python code checks that it stays true.
+
+<img src="docs/example-cv.png" alt="One-page example CV of a fictional data analyst" width="600">
+
+*Built from the fictional data in [`examples/`](examples/).*
+
+## Why
+
+Language models write fluent CVs, but they also invent numbers, inflate claims and quietly change
+text you were happy with. I wanted the fluency without those problems, so the two jobs are split:
+
+| AI (Claude Code) | Python (`cv` command) |
+|---|---|
+| asks for missing facts | rejects claims without a source |
+| picks the evidence for a vacancy | rejects numbers and tools that don't match the facts |
+| writes the whole CV | rejects changes to lines I approved |
+| reads the result as a critical recruiter | rejects a PDF that isn't one page of readable text |
 
 ## How it works
 
-1. **Log**: quick, dated free-text notes (`log/2026.md`).
-2. **Fact base**: everything I've done, structured, with stable IDs and numbers (`facts.yaml`).
-3. **CV spec**: one CV, selected from the fact base. Every bullet cites the facts it is based
-   on, so a check can flag claims that aren't backed by a fact.
-
-PDFs are rendered with [Typst](https://typst.app), so no LaTeX install is needed.
-
-## Setup
-
-Requires [uv](https://docs.astral.sh/uv/).
-
-```sh
-uv sync                              # create the environment
-git config core.hooksPath hooks      # enable the privacy pre-commit hook
-uv run pytest                        # run the tests
-uv run cv --help
+```mermaid
+flowchart LR
+    log[Work log] --> facts[Fact base]
+    facts --> draft[CV draft]
+    vacancy[Vacancy] --> draft
+    draft --> check{Python checks}
+    check -- fails --> draft
+    check -- passes --> critic[Independent critic]
+    critic --> choice[I choose, line by line]
+    choice --> pdf[One-page PDF]
 ```
 
-## Usage
+- **Every line cites its facts.** A CV is a YAML file whose lines point to IDs in the fact base. This
+  is called *grounding*: tying generated text to a source you can check.
+- **Approved lines are locked.** Once I approve a line, `cv check` and `cv build` fail if it changes.
+- **The critic knows nothing.** It sees only the finished page and the vacancy, not the writing
+  instructions, because a reviewer who shares the writer's rules also shares its blind spots.
+- **Versions can be compared blind.** `cv compare --blind` saves two CVs as unnamed images, so
+  I judge the text and not which one is new.
 
-Try it with the fictional example:
+The checks have a limit: they catch a wrong number, not a sentence that exaggerates in words. That
+judgement stays with me.
+
+## Try it
+
+Requires [uv](https://docs.astral.sh/uv/). PDFs are made with [Typst](https://typst.app), which is
+installed along with the Python packages.
 
 ```sh
-uv run cv check examples/cvs/general.en.yaml         # is every claim backed by a fact?
-uv run cv build examples/cvs/general.en.yaml --png   # PDF and image in examples/output/
+uv sync
+uv run cv check examples/cvs/general.en.yaml
+uv run cv build examples/cvs/general.en.yaml --png    # writes to examples/output/
 ```
 
-`build` refuses to make a CV when a claim has no source, when a number, tool or skill does not
-match the fact base, or when the result is not exactly one page. Whether the wording itself is
-fair still needs a human eye.
+Change `120 weekly users` to `500` in the example and the check refuses it:
 
-In Claude Code, `/sharpen` helps turn facts into strong bullets, and the `cv-critic` agent reviews
-a finished CV and proposes better text.
+```text
+examples/cvs/general.en.yaml: 1 problem(s)
+  harbour-medior-analyst: number 500 is not in its sources
+```
 
-## Personal data
+| Command | What it does |
+|---|---|
+| `cv validate` | checks the fact base against its schema |
+| `cv check` / `cv build` | checks a CV / also makes the PDF |
+| `cv lines`, `cv approve`, `cv release` | shows, locks and unlocks lines |
+| `cv compare` | shows old next to new, or two unnamed images with `--blind` |
+| `cv privacy-check` | looks for personal data in staged files, or in all commits with `--history` |
 
-My real CV data lives in `personal/`, which git ignores. Only the code, the templates and a
-fictional example CV belong in this repository. A pre-commit hook blocks commits that contain
-names, contact details or employers from the personal fact base.
+## Use it for your own CV
+
+1. Copy `examples/facts.yaml` to `personal/facts.yaml` and fill in your own facts.
+2. Turn on the privacy hook: `git config core.hooksPath hooks`.
+3. Open the folder in [Claude Code](https://claude.com/claude-code) and type `/cv`, with a vacancy if
+   you have one. The instructions are in [`.claude/skills/cv/`](.claude/skills/cv/SKILL.md).
+
+`personal/` is ignored by git. The hook also blocks commits that contain names, contact details or
+employers from your own fact base.
+
+## Development
+
+```sh
+uv run pytest
+uv run ruff check && uv run ruff format --check
+```
+
+Built with Python 3.12, Pydantic, Typer and Typst, together with Claude Code.
