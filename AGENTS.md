@@ -32,6 +32,8 @@ function in `llm.py`.
 - Never invent facts, numbers, tools or dates. If a metric is missing, ask the user.
 - Every bullet in a CV spec cites the fact IDs it is based on. Run `uv run cv check` after
   writing one.
+- One project is one bullet. Write bullets with the method in `.claude/commands/sharpen.md`:
+  the user's wording is raw material to improve, not text to copy.
 - Bullets: strong verb + impact, quantified where the facts allow, at most 2 lines.
   At most 4 bullets for the current role, 2–3 for older ones.
 - A CV is exactly one page. Never go below a 10pt font or ~1.5cm margins: cut content
