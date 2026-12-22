@@ -2,7 +2,7 @@
 
 **Goal:** the best possible CV: strong, true, and good enough to get the user invited.
 
-Go through the CV with the user, section by section: offer options, the user chooses. Use the `/cv` skill.
+Go through the CV with the user, in the editor (`uv run cv edit`): offer options, the user chooses. Use the `/cv` skill.
 
 - `personal/facts.md`: everything that is true about the user, in plain words.
 - `personal/cv.md`: the CV. The user may edit it too, so read it again before changing it.

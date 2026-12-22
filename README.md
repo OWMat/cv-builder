@@ -23,6 +23,8 @@ flowchart LR
 
 - **Fits one page.** It tries font sizes from large to small and keeps the largest that fits. If even the
   smallest is too long, it refuses.
+- **Compares wordings.** `cv edit` opens a local page with the alternatives per line next to the real CV. Pick
+  one or type your own, and the page changes right away.
 - **Checks the numbers.** Every number on the CV has to appear in my notes, however it is written: 2,000,
   2.000 and 2000 are the same.
 - **Stays readable for recruitment software.** The text is read back from the PDF and compared with the
@@ -66,11 +68,12 @@ You need [uv](https://docs.astral.sh/uv/).
 2. Write down what you did in `personal/facts.md`, in any form.
 3. List your name and employers in `personal/privacy.txt`, one per line.
 4. Write your CV in `personal/cv.md`; [`tests/data/cv.md`](tests/data/cv.md) is a fictional example.
-5. Run `uv run cv build`.
+5. Run `uv run cv edit` to improve it in the browser, or `uv run cv build` to only make the PDF.
 
 [`.claude/`](.claude) has optional [Claude Code](https://claude.com/claude-code) instructions for going
-through the text, including a fact-checker and a recruiter as second readers. With those, your notes and
-CV are sent to the AI provider.
+through the text, including a fact-checker and a recruiter as second readers. The button
+"Ask for new options" in the editor leaves a request for it. With these, your notes and CV are sent to the
+AI provider.
 
 ## Code
 
@@ -78,6 +81,7 @@ CV are sent to the AI provider.
 |---|---|
 | [`document.py`](src/cvbuilder/document.py) | reads the Markdown |
 | [`render.py`](src/cvbuilder/render.py), [`cv.typ`](templates/cv.typ) | make the one-page PDF, with [Typst](https://typst.app) |
+| [`editor.py`](src/cvbuilder/editor.py), [`editor.html`](templates/editor.html) | the local editor, without extra packages |
 | [`facts.py`](src/cvbuilder/facts.py) | checks the numbers |
 | [`privacy.py`](src/cvbuilder/privacy.py) | searches for personal data |
 
