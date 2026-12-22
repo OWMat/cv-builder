@@ -1,35 +1,26 @@
-# cv-builder: instructions for the coding agent
+# cv-builder
 
-Turns a log of what the user did into one-page CVs in English or Dutch, tailored per vacancy, in
-which every claim is backed by a fact. [README.md](README.md) explains the design.
+**Goal:** the best possible CV: strong, true, and good enough to get the user invited.
 
-`CLAUDE.md` only imports this file; edit `AGENTS.md`.
+**What we do:** the user logs what they did, the log becomes a fact base, and AI writes one-page CVs
+from it, in general or for a vacancy. Python checks that every claim is backed by a fact. The user
+reacts, and we improve until they are happy. Use the `/cv` skill for this.
 
 ## Where things are
 
-- `personal/` (real data, gitignored):
-  - `log/<year>.md`: dated raw notes. Those below `<!-- synced -->` are not in the fact base yet.
-  - `facts.yaml`: everything the user has done, in English, with stable IDs. The only source for CVs.
-  - `cvs/*.yaml`, `applications/<folder>/cv.yaml`: one CV each. Every line cites fact IDs.
-- `personal/decisions.md`: the user's lasting choices about their CV. `personal/HANDOFF.md`: current
-  status and next step. Read both before CV work; update them when something changes.
-- `src/cvbuilder/`: the `cv` command (`uv run cv --help`), deterministic code without AI.
-- `.claude/skills/cv/`: how to write a CV. `.claude/agents/cv-critic.md`: the independent reader.
+- `personal/` (private): `log/<year>.md` with raw notes, `facts.yaml` with all facts, `cvs/` and
+  `applications/` with CVs, `decisions.md` with the user's choices, `HANDOFF.md` with current status.
+- `src/cvbuilder/`: the `cv` command (`uv run cv --help`).
+- `.claude/`: the `/cv` skill and the `cv-critic` agent.
 
-Use the `/cv` skill for any CV text, however small the change.
+`CLAUDE.md` only imports this file; edit `AGENTS.md`.
 
-## Rules without exceptions
+## Limits
 
-- Never invent a fact, number, tool or date. If something is missing, ask.
+- Never invent facts, numbers, tools or dates.
 - Approved lines change only when the user asks for it.
-- Nothing from `personal/` leaves that folder: not in code, tests, commit messages or on
-  GitHub. The pre-commit hook helps, but check each staged diff yourself. Before a push, run
-  `uv run cv privacy-check --history`.
-- A CV is exactly one page, at least 10pt, with margins of about 1.5cm. Cut content, not size.
-- No photo, date of birth or marital status unless the user asks.
-
-## Code
-
-Python 3.12, uv, ruff, pytest. Before a commit: `uv run ruff check`, `uv run ruff format`,
-`uv run pytest`. Tests use only `tests/data/` (fictional). `personal/` is its own local git repository, without a
-remote: commit there before and after changing the CV or the facts. Never add a remote to it.
+- A CV is one page of readable text.
+- `personal/` never goes to GitHub, in any form. It has its own local git history without a remote:
+  commit there after changes. Before a push, run `uv run cv privacy-check --history`.
+- Before a commit: `uv run ruff check`, `uv run ruff format` and `uv run pytest`. Tests use the
+  fictional data in `tests/data/`.
