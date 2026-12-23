@@ -12,6 +12,7 @@
   <nav aria-label="Screens">
     <button id="to-cv">My CV</button>
     <button id="to-career">My career</button>
+    <button id="to-settings">Settings</button>
   </nav>
   <p id="status" role="status">Loading…</p>
   <span id="costs"></span>
@@ -61,6 +62,19 @@
     <button id="new-card">New card</button>
   </div>
   <section id="cards"></section>
+</section>
+<section id="choices" aria-label="Which AI does what">
+  <h2>Who does what</h2>
+  <p class="hint">Another model often sees things that the writer misses. So let one write, and another one review.</p>
+  <div id="jobs"></div>
+  <h2>Costs</h2>
+  <div id="limit"></div>
+</section>
+<section id="access" aria-label="Your API keys">
+  <h2>Your API keys</h2>
+  <p class="hint">Your keys stay on this computer, in the file <code>.env</code>. The company behind a model you use reads your cards and
+    your CV, but never your private cards, name or contact details.</p>
+  <div id="keys"></div>
 </section>
 <script src="/assets/studio.js"></script>
 </body>

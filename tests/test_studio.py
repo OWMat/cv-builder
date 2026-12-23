@@ -105,7 +105,7 @@ def test_costs_add_up(make_studio: Make) -> None:
     studio = make_studio(FakeClaude(wording("A"), wording("B")))
     suggest(studio)
     suggest(studio)
-    assert studio.state()["costs"] == {"questions": 2, "dollars": 0.002, "limit": 10.0}
+    assert studio.state()["costs"] == {"questions": 2, "dollars": 0.04, "limit": 10.0}
 
 
 def test_the_ai_knows_the_cards_the_request_and_what_was_passed_over(make_studio: Make) -> None:
@@ -153,9 +153,9 @@ def test_a_confirmed_guess_can_be_remembered(make_studio: Make) -> None:
 
 def test_options_find_their_line_when_it_changed_in_the_meantime(make_studio: Make) -> None:
     class SlowClaude(FakeClaude):
-        def ask(self, background, task, answer, writing):
+        def _send(self, *question):
             pick(studio, BULLET, "Typed while waiting")
-            return super().ask(background, task, answer, writing)
+            return super()._send(*question)
 
     studio = make_studio(SlowClaude(wording("A")))
     suggest(studio)
@@ -197,7 +197,7 @@ def test_new_numbers(text: str, expected: list[str]) -> None:
 def test_the_ai_stops_at_the_monthly_limit(make_studio: Make) -> None:
     ai = FakeClaude(wording("A"))
     studio = make_studio(ai)
-    studio.costs.add(studio.limit)
+    studio.ai.costs.add(studio.ai.limit)
     with pytest.raises(ValueError, match="limit"):
         suggest(studio)
     assert ai.asked == []
@@ -237,9 +237,9 @@ def test_numbers_from_a_vacancy_are_still_guesses(make_studio: Make) -> None:
 
 def test_options_go_to_the_cv_they_were_made_for(make_studio: Make) -> None:
     class SlowClaude(FakeClaude):
-        def ask(self, background, task, answer, writing):
+        def _send(self, *question):
             studio.open("ai-engineer")
-            return super().ask(background, task, answer, writing)
+            return super()._send(*question)
 
     studio = make_studio(SlowClaude(wording("A")))
     studio.add_vacancy("AI Engineer", "Rust")

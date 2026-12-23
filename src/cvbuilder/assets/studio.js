@@ -8,6 +8,7 @@ let selected = null;         // the line of the CV that is open
 let reviewOpen = false;
 let cv = null;               // the last state of the CV
 let know = null;             // the last state of the knowledge base
+let setup = null;            // the last state of the settings
 let questions = [];
 let message = "";
 
@@ -181,7 +182,7 @@ function optionButton(line, option) {
   });
   // A guess can run through a changed and an unchanged part; then it is only named below the text.
   const guesses = option.guesses.length ? el("small", {}, "Not in your knowledge base: ", el("mark", { textContent: option.guesses.join(" · ") })) : null;
-  const reason = option.reason ? el("small", { textContent: option.reason }) : null;
+  const reason = option.reason || option.by ? el("small", {}, option.reason, option.by ? el("span", { className: "by", textContent: ` ${option.by}` }) : null) : null;
   return el("button", { type: "button", className: "option",
     onclick: () => change("/api/change", { start: line.start, old: line.text, new: option.text, option: option.id }) },
     el("span", {}, text), reason, guesses);
@@ -216,12 +217,12 @@ async function followTips() {
   show();
 }
 
-function review({ impression, requirements }) {
+function review({ impression, requirements, by }) {
   const tips = cv.lines.filter(hasTip).length;
   const names = { strong: "Strong", partly: "Partly", missing: "Missing" };
   const title = cv.vacancy ? "How you match this vacancy" : "What a recruiter sees";
   return el("details", { className: "card", open: reviewOpen, ontoggle: event => { reviewOpen = event.target.open; } },
-    el("summary", { textContent: title }), el("p", { className: "current", textContent: impression }),
+    el("summary", {}, title, by ? el("span", { className: "badge", textContent: `by ${by}` }) : null), el("p", { className: "current", textContent: impression }),
     requirements.length ? el("ul", { className: "asked" }, requirements.map(({ requirement, match, explanation }) => el("li", {},
       el("span", { className: `match ${match}`, textContent: names[match] }), el("span", {}, requirement, el("small", { textContent: explanation }))))) : null,
     tips ? el("div", { className: "row" }, button(tips === 1 ? "Write options for the tip" : `Write options for all ${tips} tips`, followTips, "main",
@@ -408,14 +409,63 @@ function showKnowledge() {
   showCards();
 }
 
+// --- Settings ------------------------------------------------------------------------------------
+
+/** Change a setting. The other screens show who is writing and what it costs, so they follow. */
+const set = (path, data, key, text) => run(async () => { setup = await call(path, data); cv = await call("/api/state"); }, key, text);
+
+function price({ cents }, provider) {
+  if (provider.id === "plan") return "";
+  return cents < 1 ? " (less than 1 cent)" : ` (about ${Math.round(cents)} ${Math.round(cents) === 1 ? "cent" : "cents"})`;
+}
+
+function jobRow(job) {
+  const choice = el("select", { ariaLabel: `Who ${job.title.toLowerCase()}`, data: { key: `job:${job.id}` } },
+    setup.providers.filter(provider => provider.available).map(provider => el("optgroup", { label: provider.name },
+      provider.models.map(model => el("option", { value: model.key, textContent: model.label + price(model, provider) })))));
+  choice.value = job.model ?? "";
+  choice.disabled = !job.model;
+  choice.onchange = () => set("/api/settings/model", { job: job.id, model: choice.value });
+  return el("div", { className: "job" }, el("div", {}, el("p", {}, el("strong", { textContent: job.title })), el("p", { className: "hint", textContent: job.text })), choice);
+}
+
+function keyCard(provider) {
+  const { id, name, available, keyPage } = provider;
+  const title = el("p", { className: "current" }, el("strong", { textContent: name }), available ? el("span", { className: "badge", textContent: keyPage ? "key saved" : "ready" }) : null);
+  if (!keyPage) return available ? el("div", { className: "card" }, title, el("p", { className: "hint",
+    textContent: "Works through Claude Code on this computer, without a key. It counts towards the limits of your plan." })) : null;
+  const key = `key:${id}`, checking = busy.has(key);
+  const save = value => { drafts.delete(key); editing.delete(key); set("/api/settings/key", { provider: id, key: value }, key, "Checking your key…"); };
+  if (available && !editing.has(key)) return el("div", { className: "card" }, title, el("div", { className: "row" },
+    button("Replace", () => { editing.add(key); show(); focusOn(key); }), button("Remove", () => save(""), "quiet")));
+  // A normal text field that hides its text: the browser would offer to keep a password.
+  const box = field("input", key, "", { className: "secret", placeholder: "Paste your key", ariaLabel: `API key for ${name}`, autocomplete: "off", spellcheck: false });
+  const send = () => box.value.trim() && save(box.value);
+  box.onkeydown = event => { if (event.key === "Enter") send(); };
+  return el("div", { className: "card" }, title, el("div", { className: "row" }, box, button(checking ? "Checking…" : "Save", send, "main", { disabled: checking }),
+    available ? button("Cancel", () => { drafts.delete(key); editing.delete(key); show(); }, "quiet") : null),
+    el("p", { className: "hint" }, el("a", { href: keyPage, target: "_blank", rel: "noreferrer", textContent: "Get a key" }),
+      id === "google" ? ". Turn on billing there: without it, Google may use your text to improve its products." : ""));
+}
+
+function showSettings() {
+  redraw($("jobs"), setup.jobs.map(jobRow));
+  redraw($("keys"), setup.providers.map(keyCard));
+  const amount = field("input", "limit", setup.limit, { type: "number", min: 0, step: 1, ariaLabel: "Monthly limit in dollars" });
+  amount.onchange = () => { const dollars = Number(amount.value); drafts.delete("limit"); set("/api/settings/limit", { dollars }); };
+  redraw($("limit"), el("div", { className: "row" }, "Stop the AI when it has cost $", amount, "in a month."),
+    el("p", { className: "hint", textContent: `So far: $${cv.costs.dollars.toFixed(2)}. This is an estimate; the website of the AI company has the exact amount.` }));
+}
+
 // --- The whole page ------------------------------------------------------------------------------
 
 function show() {
-  if (!cv || !know) { $("status").textContent = message || "Loading…"; return; }
+  if (!cv || !know || !setup) { $("status").textContent = message || "Loading…"; return; }
   showCv();
   showKnowledge();
+  showSettings();
   const working = [...new Set(busy.values())].join(" ");
-  const quiet = cv.ai ? "Saved" : "Saved. The AI is off: add an API key to .env.";
+  const quiet = cv.ai ? "Saved" : "Saved. The AI is off: add a key in Settings.";
   const warnings = [message, ...cv.warnings].filter(Boolean);
   $("status").textContent = working || warnings.join(" · ") || quiet;
   $("status").className = !working && warnings.length ? "warn" : "";
@@ -438,11 +488,12 @@ function focusOn(key) {
 
 function view(name) {
   document.body.dataset.view = name;
-  for (const one of ["cv", "career"]) $(`to-${one}`).ariaCurrent = one === name ? "page" : null;
+  for (const one of ["cv", "career", "settings"]) $(`to-${one}`).ariaCurrent = one === name ? "page" : null;
 }
 
 $("to-cv").onclick = () => view("cv");
 $("to-career").onclick = () => view("career");
+$("to-settings").onclick = () => view("settings");
 $("undo").onclick = () => change("/api/undo", {});
 $("which").onchange = () => { selected = null; reviewOpen = false; change("/api/open", { vacancy: $("which").value }); };
 $("new-vacancy").onclick = () => { $("vacancy").hidden = false; $("job").focus(); };
@@ -474,9 +525,9 @@ $("file").onchange = () => {
 async function refresh() {
   if (busy.size) return;
   try {
-    const [newCv, newKnow] = [await call("/api/state"), await call("/api/knowledge")];
-    if (busy.size || (cv && JSON.stringify([newCv, newKnow]) === JSON.stringify([cv, know]))) return;
-    [cv, know] = [newCv, newKnow];
+    const found = [await call("/api/state"), await call("/api/knowledge"), await call("/api/settings")];
+    if (busy.size || (cv && JSON.stringify(found) === JSON.stringify([cv, know, setup]))) return;
+    [cv, know, setup] = found;
     show();
   } catch (error) {
     $("status").textContent = error.message;

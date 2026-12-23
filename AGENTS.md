@@ -7,6 +7,7 @@ leaves every decision to them. For the owner and for friends who clone it.
   inform; they never block.
 - **The AI proposes, the user decides.** Nothing changes in the CV or the cards without a click.
 - **Private cards and contact details never go to an AI.** Tests guard this.
+- **The user chooses the model per job** in Settings. Keys are only in `.env`, and the page never gets them back.
 - `personal/`: the CV (`cv.md`), the cards (`knowledge/`), open notes (`inbox/`) and a CV per
   vacancy (`vacancies/`). Read a file again before
   changing it, since the user edits too.

@@ -1,6 +1,5 @@
 """Command-line interface: `uv run cv --help`."""
 
-import shutil
 import threading
 import urllib.request
 from functools import partial
@@ -11,11 +10,10 @@ import typer
 import uvicorn
 
 from cvbuilder import desktop, privacy
+from cvbuilder.ai import JOBS
 from cvbuilder.build import build as build_cv
-from cvbuilder.claude import AIError, Claude
-from cvbuilder.claude_code import ClaudeCode
 from cvbuilder.phone import create_phone_app, local_address, phone_key
-from cvbuilder.settings import load_env, setting
+from cvbuilder.settings import load_env
 from cvbuilder.studio import Studio
 from cvbuilder.web import create_app
 
@@ -37,10 +35,6 @@ def studio(
     phone: Annotated[
         bool, typer.Option("--phone", help="Also open a page for your phone, on your own Wi-Fi.")
     ] = False,
-    claude_code: Annotated[
-        bool,
-        typer.Option("--claude-code", help="Use Claude Code, even with an API key."),
-    ] = False,
     browser: bool = True,
 ) -> None:
     """Work on your CV and your knowledge base, in a window of its own."""
@@ -51,13 +45,9 @@ def studio(
     if not cv_path.exists():
         raise _fail(f"{cv_path} does not exist yet. The README shows how to start one.")
     load_env()
-    try:
-        ai = _find_ai(claude_code)
-    except AIError as error:
-        raise _fail(str(error)) from error
-    current = Studio(cv_path, PERSONAL, ai)
-    source = {"key": "with your API key", "plan": "with your Claude Code login"}
-    typer.echo(f"AI: {source[ai.payment] if ai else 'off, add an API key to .env'}")
+    current = Studio(cv_path, PERSONAL)
+    models = {model.label for job in JOBS if (model := current.ai.model(job))}
+    typer.echo(f"AI: {', '.join(sorted(models)) or 'off, add an API key in Settings'}")
     typer.echo("Close the window or press Ctrl+C to stop." if browser else f"Studio: {url}")
     if phone:
         _open_for_phone(current, port + 1)
@@ -69,14 +59,6 @@ def studio(
         stop = partial(setattr, server, "should_exit", True)
         threading.Timer(1, desktop.show_window, [url, stop]).start()
     server.run()
-
-
-def _find_ai(claude_code: bool) -> Claude | None:
-    """Claude through the API key, or else through Claude Code when that is installed."""
-    key = setting("ANTHROPIC_API_KEY")
-    if claude_code or (not key and shutil.which("claude")):
-        return ClaudeCode()
-    return Claude(key) if key else None
 
 
 def _is_running(url: str) -> bool:

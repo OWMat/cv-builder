@@ -5,9 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from cvbuilder import cli, desktop
-from cvbuilder.claude import Claude
-from cvbuilder.claude_code import ClaudeCode
+from cvbuilder import desktop
 
 
 @pytest.mark.parametrize(("seconds", "stopped"), [(60, True), (1, False)])
@@ -48,20 +46,3 @@ def test_a_shortcut_starts_in_the_right_folder(monkeypatch: pytest.MonkeyPatch) 
 
 def test_the_icon_exists() -> None:
     assert desktop.ICON.read_bytes().startswith(b"\0\0\1\0")
-
-
-@pytest.mark.parametrize(
-    ("key", "program", "forced", "expected"),
-    [
-        ("abc", "claude", False, Claude),
-        ("abc", "claude", True, ClaudeCode),
-        ("", "claude", False, ClaudeCode),
-        ("", None, False, type(None)),
-    ],
-)
-def test_which_ai_is_used(
-    monkeypatch: pytest.MonkeyPatch, key: str, program: str | None, forced: bool, expected: type
-) -> None:
-    monkeypatch.setenv("ANTHROPIC_API_KEY", key)
-    monkeypatch.setattr("shutil.which", lambda name: program)
-    assert type(cli._find_ai(forced)) is expected

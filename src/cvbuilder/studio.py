@@ -12,11 +12,11 @@ from pathlib import Path
 from typing import Any
 
 from cvbuilder import assistant, files, lines
+from cvbuilder.ai import AI
 from cvbuilder.build import build
-from cvbuilder.claude import Claude, Costs
+from cvbuilder.costs import Costs
 from cvbuilder.inbox import Inbox, Note
 from cvbuilder.knowledge import KINDS, KnowledgeBase
-from cvbuilder.settings import setting
 from cvbuilder.vacancies import Vacancies, vacancy_text
 
 Entry = dict[str, Any]
@@ -30,17 +30,13 @@ def _write_json(path: Path, content: object) -> None:
 class Studio:
     """Everything the page can do. AI requests run outside the lock, so the page keeps working."""
 
-    def __init__(self, cv_path: Path, personal: Path, ai: Claude | None) -> None:
+    def __init__(self, cv_path: Path, personal: Path, ai: AI | None = None) -> None:
         self.general_cv = self.cv_path = cv_path
         self.vacancies = Vacancies(personal / "vacancies")
         self.vacancy = ""  # the id of the vacancy that is open, empty for the general CV
         self.knowledge = KnowledgeBase(personal / "knowledge")
         self.inbox = Inbox(personal / "inbox")
-        self.ai = ai
-        self.costs = Costs(personal / "ai-costs.json")
-        if ai:
-            ai.on_cost = self._add_cost
-        self.limit = float(setting("MONTHLY_LIMIT", "10"))
+        self.ai = ai or AI(Costs(personal / "ai-costs.json"))
         self.phone_link: str | None = None
         self.lock = threading.RLock()
         self.history: list[tuple[str, str, str, str]] = []  # CV before and after, old and new text
@@ -71,8 +67,8 @@ class Studio:
                 "pages": len(self.pages),
                 "version": self.version,
                 "canUndo": bool(self.history),
-                "ai": self.ai.payment if self.ai else "",
-                "costs": self.costs.this_month() | {"limit": self.limit},
+                "ai": self.ai.payment,
+                "costs": self.ai.costs.this_month() | {"limit": self.ai.limit},
                 "notes": len(self.inbox.notes()),
                 "phone": self.phone_link,
             }
@@ -160,7 +156,7 @@ class Studio:
 
     def suggest(self, start: int, old: str, ask: str) -> None:
         """Get new options for a line."""
-        ai = self._ai()
+        model = self.ai.ready("write")
         with self.lock:
             cv_path = self.cv_path  # the user may open another CV while the AI is writing
             markdown, entries = self._load()
@@ -179,7 +175,7 @@ class Studio:
             earlier = [option["text"] for option in entry["options"] if option["text"] != old]
             self._write(markdown, entries)
         vacancy = vacancy_text(cv_path)
-        options = assistant.suggest(ai, self.knowledge, found, line, asks, earlier, vacancy)
+        options = assistant.suggest(self.ai, self.knowledge, found, line, asks, earlier, vacancy)
         round_id = secrets.token_hex(4)
         with self.lock:
             _, entries = self._load(cv_path)
@@ -188,7 +184,7 @@ class Studio:
             entry = entry or self._entry(entries, old)
             known = self._texts(entry)
             added = [
-                self._option(option.text, option.reason, option.guesses, round_id)
+                self._option(option.text, option.reason, option.guesses, round_id, model.label)
                 for option in options
                 if option.text not in known
             ]
@@ -199,11 +195,11 @@ class Studio:
 
     def review(self) -> None:
         """Let the AI read the whole CV, and put a tip at the lines that need one."""
-        ai = self._ai()
+        model = self.ai.ready("review")
         with self.lock:
             cv_path = self.cv_path
             found = lines.read(self._load()[0])
-        result = assistant.review(ai, self.knowledge, found, vacancy_text(cv_path))
+        result = assistant.review(self.ai, self.knowledge, found, vacancy_text(cv_path))
         with self.lock:
             markdown, entries = self._load(cv_path)
             current = {line.text for line in lines.read(markdown)}
@@ -213,7 +209,8 @@ class Studio:
                 if 0 <= tip.line < len(found) and found[tip.line].text in current:
                     entry = self._entry(entries, found[tip.line].text)
                     entry["tip"] = f"{entry['tip']} {tip.tip}".strip()
-            _write_json(self._beside(cv_path, "review"), result.model_dump(exclude={"tips"}))
+            review = result.model_dump(exclude={"tips"}) | {"by": model.label}
+            _write_json(self._beside(cv_path, "review"), review)
             _write_json(self._beside(cv_path, "studio"), entries)
 
     # --- The knowledge base -------------------------------------------------------------------
@@ -230,9 +227,9 @@ class Studio:
 
     def sort_note(self, note_id: str) -> None:
         """Let the AI propose where a note belongs."""
-        ai = self._ai()
+        self.ai.ready("file")
         note = self.inbox.get(note_id)
-        filing = assistant.sort_note(ai, self.knowledge, note)
+        filing = assistant.sort_note(self.ai, self.knowledge, note)
         with self.lock:
             note = self.inbox.get(note_id)
             note.sorted, note.questions = True, filing.questions
@@ -273,10 +270,10 @@ class Studio:
 
     def interview(self) -> list[dict[str, str]]:
         """Questions that would make the knowledge base richer."""
-        ai = self._ai()
+        self.ai.ready("file")
         with self.lock:
             found = lines.read(self._load()[0])
-        questions = assistant.interview(ai, self.knowledge, found)
+        questions = assistant.interview(self.ai, self.knowledge, found)
         return [question.model_dump() for question in questions]
 
     @staticmethod
@@ -292,17 +289,6 @@ class Studio:
             self.inbox.finish(note.id)
 
     # --- Files and helpers --------------------------------------------------------------------
-
-    def _ai(self) -> Claude:
-        if self.ai is None:
-            raise ValueError("add an API key to .env and start the studio again to use the AI")
-        if self.costs.this_month()["dollars"] >= self.limit:
-            raise ValueError(f"the AI reached your limit of ${self.limit:g} for this month")
-        return self.ai
-
-    def _add_cost(self, amount: float) -> None:
-        with self.lock:
-            self.costs.add(amount)
 
     @staticmethod
     def _beside(cv_path: Path, name: str) -> Path:
@@ -368,7 +354,7 @@ class Studio:
 
     @staticmethod
     def _option(
-        text: str, reason: str = "", guesses: list[str] | None = None, round_id=""
+        text: str, reason: str = "", guesses: list[str] | None = None, round_id="", by=""
     ) -> dict[str, Any]:
         return {
             "id": secrets.token_hex(4),
@@ -376,6 +362,7 @@ class Studio:
             "reason": reason,
             "guesses": list(guesses or []),
             "round": round_id,
+            "by": by,
         }
 
     @staticmethod

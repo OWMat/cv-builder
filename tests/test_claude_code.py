@@ -7,9 +7,10 @@ from typing import Any
 import pytest
 
 from cvbuilder.assistant import Question
-from cvbuilder.claude import AIError
-from cvbuilder.claude_code import ClaudeCode
+from cvbuilder.claude_code import ask
+from cvbuilder.models import MODELS, AIError
 
+MODEL = MODELS["plan/claude-haiku-5-5"]
 ANSWER = {"question": "How many?", "why": "Scale"}
 
 
@@ -29,7 +30,7 @@ def answer_with(monkeypatch: pytest.MonkeyPatch, output: str) -> dict[str, Any]:
 
 def test_personal_text_and_the_key_stay_out_of_the_command(monkeypatch: pytest.MonkeyPatch) -> None:
     seen = answer_with(monkeypatch, json.dumps({"structured_output": ANSWER}))
-    answer = ClaudeCode().ask("my career", "my note", Question, writing=False)
+    answer = ask("", MODEL, "my career", "my note", Question, print)
     assert answer == Question(**ANSWER)
     assert "my career" in seen["input"] and "my note" in seen["input"]
     assert not any("my career" in part or "my note" in part for part in seen["command"])
@@ -47,10 +48,4 @@ def test_personal_text_and_the_key_stay_out_of_the_command(monkeypatch: pytest.M
 def test_problems_are_explained(monkeypatch: pytest.MonkeyPatch, output: str, reason: str) -> None:
     answer_with(monkeypatch, output)
     with pytest.raises(AIError, match=reason):
-        ClaudeCode().ask("background", "task", Question, writing=True)
-
-
-def test_it_says_when_claude_code_is_missing(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("shutil.which", lambda name: None)
-    with pytest.raises(AIError, match="not installed"):
-        ClaudeCode()
+        ask("", MODEL, "background", "task", Question, print)

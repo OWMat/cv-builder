@@ -4,10 +4,10 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from cvbuilder import render
+from cvbuilder import render, settings
 from cvbuilder.cli import app
 from cvbuilder.document import Block, Span, parse
-from cvbuilder.settings import load_env, setting
+from cvbuilder.settings import load_env, save_setting, setting
 
 DATA = Path(__file__).parent / "data"
 
@@ -42,14 +42,24 @@ def test_text_missing_from_the_pdf_is_reported() -> None:
     assert render.missing_text(blocks, "Jamie Built a") == ["report"]
 
 
-def test_settings_come_from_the_env_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_settings_come_from_the_env_file(monkeypatch: pytest.MonkeyPatch) -> None:
     for name in ("ANTHROPIC_API_KEY", "WRITING_MODEL"):
         monkeypatch.setenv(name, "")  # restores the variable after the test
         monkeypatch.delenv(name)
-    env = tmp_path / ".env"
-    env.write_text(
+    settings.ENV_FILE.write_text(
         "# WRITING_MODEL=no\nWRITING_MODEL=\nANTHROPIC_API_KEY='abc'\n", encoding="utf-8"
     )
-    load_env(env)
+    load_env()
     assert setting("ANTHROPIC_API_KEY") == "abc"
     assert setting("WRITING_MODEL", "the default") == "the default"
+
+
+def test_saving_a_setting_leaves_the_rest_of_the_file(monkeypatch: pytest.MonkeyPatch) -> None:
+    settings.ENV_FILE.write_text("# Mine\nMONTHLY_LIMIT=10\nOTHER=1\n", encoding="utf-8")
+    save_setting("MONTHLY_LIMIT", "5")
+    save_setting("WRITING_MODEL", "x")
+    text = settings.ENV_FILE.read_text(encoding="utf-8")
+    assert text == "# Mine\nMONTHLY_LIMIT=5\nOTHER=1\nWRITING_MODEL=x\n"
+    assert setting("MONTHLY_LIMIT") == "5"
+    with pytest.raises(ValueError, match="one line"):
+        save_setting("MONTHLY_LIMIT", "5\nOTHER=2")

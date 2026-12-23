@@ -170,6 +170,25 @@ def create_app(studio: Studio, port: int) -> FastAPI:
         studio.inbox.finish(note)
         return studio.knowledge_state()
 
+    @app.get("/api/settings")
+    def settings() -> dict[str, Any]:
+        return studio.ai.settings()
+
+    @app.post("/api/settings/key")
+    def save_key(provider: Text, key: Text) -> dict[str, Any]:
+        studio.ai.save_key(provider, key)
+        return studio.ai.settings()
+
+    @app.post("/api/settings/model")
+    def choose_model(job: Text, model: Text) -> dict[str, Any]:
+        studio.ai.choose(job, model)
+        return studio.ai.settings()
+
+    @app.post("/api/settings/limit")
+    def set_limit(dollars: Annotated[float, Body(embed=True)]) -> dict[str, Any]:
+        studio.ai.set_limit(dollars)
+        return studio.ai.settings()
+
     @app.post("/api/interview")
     def interview() -> dict[str, Any]:
         return {"questions": studio.interview()}

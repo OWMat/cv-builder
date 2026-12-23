@@ -10,7 +10,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from cvbuilder.claude import Claude
+from cvbuilder.ai import AI
 from cvbuilder.inbox import Note
 from cvbuilder.knowledge import KnowledgeBase
 from cvbuilder.lines import Line
@@ -137,7 +137,7 @@ def _numbered(lines: list[Line]) -> str:
 
 
 def suggest(
-    ai: Claude,
+    ai: AI,
     knowledge: KnowledgeBase,
     lines: list[Line],
     line: Line,
@@ -165,7 +165,7 @@ def suggest(
     ]
     background, task = _background(knowledge), "\n\n".join(parts)
     known = "\n".join([knowledge.for_ai(), *(other.text for other in lines), *asks])
-    options = ai.ask(background, task, Suggestions, writing=True).options
+    options = ai.ask(background, task, Suggestions, job="write").options
     for option in options:
         option.text = " ".join(option.text.split())
         listed = " ".join(option.guesses)
@@ -174,7 +174,7 @@ def suggest(
     return [option for option in options if option.text]
 
 
-def review(ai: Claude, knowledge: KnowledgeBase, lines: list[Line], vacancy: str = "") -> Review:
+def review(ai: AI, knowledge: KnowledgeBase, lines: list[Line], vacancy: str = "") -> Review:
     """Read the whole CV like a recruiter, with knowledge of what was left out."""
     task = f"""<cv>
 {_numbered(lines)}
@@ -191,10 +191,10 @@ outsider. Do not rewrite the line, and do not make up tips for lines that are go
         task += "\n\n" + VACANCY.format(vacancy=vacancy) + "\n\n" + COMPARE
     else:
         task += '\nLeave "requirements" empty.'
-    return ai.ask(_background(knowledge), task, Review, writing=True)
+    return ai.ask(_background(knowledge), task, Review, job="review")
 
 
-def sort_note(ai: Claude, knowledge: KnowledgeBase, note: Note) -> Filing:
+def sort_note(ai: AI, knowledge: KnowledgeBase, note: Note) -> Filing:
     """Turn a rambling note into changes to the cards."""
     day = datetime.strptime(note.id[:8], "%Y%m%d").strftime("%d %B %Y")
     task = f"""They added this note on {day} ({note.source}). It may be spoken, so expect rambling, repetition,
@@ -219,10 +219,10 @@ Work out what they mean, and put it in the knowledge base.
 - In "questions", ask at most 2 short questions, only where the answer would make their CV stronger.
 Leave "changes" empty if the note has nothing to remember. Write in the language of the knowledge base,
 or in the language of the note when the knowledge base is empty."""
-    return ai.ask(_background(knowledge), task, Filing, writing=False)
+    return ai.ask(_background(knowledge), task, Filing, job="file")
 
 
-def interview(ai: Claude, knowledge: KnowledgeBase, lines: list[Line]) -> list[Question]:
+def interview(ai: AI, knowledge: KnowledgeBase, lines: list[Line]) -> list[Question]:
     """Ask about what is missing."""
     task = f"""<cv>
 {_numbered(lines)}
@@ -233,4 +233,4 @@ their CV: results they did not mention, the size of something, what they decided
 hard, what others said, or experience that seems to be missing. Do not ask what the knowledge base
 already answers. Each question is short, about one concrete thing, and easy to answer by talking.
 In "why", say in a few words what it could add."""
-    return ai.ask(_background(knowledge), task, Questions, writing=False).questions[:4]
+    return ai.ask(_background(knowledge), task, Questions, job="file").questions[:4]

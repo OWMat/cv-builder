@@ -77,3 +77,13 @@ def test_the_phone_can_add_notes_and_nothing_else(studio: Studio, tmp_path: Path
 def test_a_large_upload_is_refused(client: TestClient) -> None:
     answer = client.post("/api/file", params={"name": "a.txt"}, content=b"x" * 20_000_001)
     assert "20 MB" in answer.json()["error"]
+
+
+def test_settings_can_be_changed_but_keys_are_not_shown(client: TestClient) -> None:
+    wrong = client.post("/api/settings/key", json={"provider": "claude", "key": "not-a-key"})
+    assert wrong.status_code == 400
+    assert "not-a-key" not in wrong.text
+    assert client.post("/api/settings/limit", json={"dollars": 5}).json()["limit"] == 5
+    assert client.get("/api/state").json()["costs"]["limit"] == 5
+    phone = TestClient(create_phone_app(None, "secret"))
+    assert phone.get("/api/settings?key=secret").status_code == 404
