@@ -18,6 +18,8 @@ from cvbuilder.claude import TIMEOUT, AIError, Claude
 class ClaudeCode(Claude):
     """Asks one question per run, without tools, settings or a saved conversation."""
 
+    payment = "plan"
+
     def __init__(self) -> None:
         super().__init__("")
         program = shutil.which("claude")

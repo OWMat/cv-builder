@@ -40,6 +40,8 @@ class AIError(ValueError):
 class Claude:
     """Claude, with a function that is told what every question cost."""
 
+    payment = "key"  # who pays: an API key, or the "plan" of a Claude Code login
+
     def __init__(self, key: str, on_cost: Callable[[float], None] = lambda dollars: None) -> None:
         self.key = key
         self.on_cost = on_cost

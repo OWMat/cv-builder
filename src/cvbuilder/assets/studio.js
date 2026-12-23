@@ -3,7 +3,9 @@
 const $ = id => document.getElementById(id);
 const busy = new Map();      // what the AI is working on, with a text for the status line
 const drafts = new Map();    // text in fields that is not saved yet, so a refresh never loses it
-const editing = new Set();   // fields and forms that are open
+const editing = new Set();   // forms that are open
+let selected = null;         // the line of the CV that is open
+let reviewOpen = false;
 let cv = null;               // the last state of the CV
 let know = null;             // the last state of the knowledge base
 let questions = [];
@@ -107,17 +109,40 @@ const learn = (path, data) => run(async () => { know = await call(path, data); }
 
 // --- The CV --------------------------------------------------------------------------------------
 
+/** The open line: found by its text, or by its place when the text has changed. */
+function openLine() {
+  if (!selected) return undefined;
+  const { text, start } = selected;
+  const line = cv.lines.find(line => line.text === text && line.start === start)
+    ?? cv.lines.find(line => line.text === text) ?? cv.lines.find(line => line.start === start);
+  selected = line ? { text: line.text, start: line.start } : null;
+  return line;
+}
+
+function select(line) {
+  selected = line && { text: line.text, start: line.start };
+  show();
+  if (line) focusOn(`edit:${line.text}`);
+}
+
+const isUnsaved = line => (drafts.get(`edit:${line.text}`) ?? line.text) !== line.text;
+
 function editor(line) {
   const key = `edit:${line.text}`;
-  const box = field("textarea", key, line.text, { ariaLabel: "Your own wording" });
-  const close = () => { editing.delete(key); drafts.delete(key); };
-  const save = () => { const text = box.value; close(); change("/api/change", { start: line.start, old: line.text, new: text }); };
-  const cancel = () => { close(); show(); };
-  box.onkeydown = event => {
-    if (event.key === "Enter") { event.preventDefault(); save(); }
-    if (event.key === "Escape") cancel();
+  const box = field("textarea", key, line.text, { rows: 1, className: "current", ariaLabel: "The text of this line" });
+  const save = () => {
+    const text = box.value;
+    drafts.delete(key);
+    change("/api/change", { start: line.start, old: line.text, new: text });
   };
-  return el("div", {}, box, el("div", { className: "row" }, button("Save", save, "main"), button("Cancel", cancel)));
+  const cancel = () => { drafts.delete(key); show(); };
+  const buttons = el("div", { className: "row", hidden: !isUnsaved(line) }, button("Save", save, "main"), button("Cancel", cancel, "quiet"));
+  box.addEventListener("input", () => { buttons.hidden = !isUnsaved(line); });
+  box.onkeydown = event => {
+    if (event.key === "Enter") { event.preventDefault(); if (isUnsaved(line)) save(); }
+    if (event.key === "Escape") { drafts.delete(key); select(null); }
+  };
+  return [box, buttons];
 }
 
 function adder(line) {
@@ -138,12 +163,12 @@ function adder(line) {
 }
 
 function tools(line) {
-  const open = kind => { editing.add(`${kind}:${line.text}`); show(); focusOn(`${kind}:${line.text}`); };
+  const add = () => { editing.add(`add:${line.text}`); show(); focusOn(`add:${line.text}`); };
   const move = step => change("/api/move", { start: line.start, old: line.text, step });
-  const remove = () => change("/api/change", { start: line.start, old: line.text, new: "" });
-  const named = (symbol, title, action) => button(symbol, action, "quiet", { title, ariaLabel: title });
-  return el("div", { className: "tools" }, button("Edit", () => open("edit"), "quiet"), named("↑", "Move up", () => move(-1)),
-    named("↓", "Move down", () => move(1)), named("＋", "Add a line below", () => open("add")), named("✕", "Remove this line", remove));
+  const remove = () => { selected = null; change("/api/change", { start: line.start, old: line.text, new: "" }); };
+  return el("div", { className: "row tools" }, button("Move up", () => move(-1), "quiet"), button("Move down", () => move(1), "quiet"),
+    button("Add a line below", add, "quiet"), button("Remove", remove, "quiet"),
+    el("span", { className: "space" }), button("Close", () => select(null), "quiet"));
 }
 
 function optionButton(line, option) {
@@ -194,7 +219,9 @@ async function followTips() {
 function review({ impression, requirements }) {
   const tips = cv.lines.filter(hasTip).length;
   const names = { strong: "Strong", partly: "Partly", missing: "Missing" };
-  return el("div", { className: "card open" }, el("p", { className: "current", textContent: impression }),
+  const title = cv.vacancy ? "How you match this vacancy" : "What a recruiter sees";
+  return el("details", { className: "card", open: reviewOpen, ontoggle: event => { reviewOpen = event.target.open; } },
+    el("summary", { textContent: title }), el("p", { className: "current", textContent: impression }),
     requirements.length ? el("ul", { className: "asked" }, requirements.map(({ requirement, match, explanation }) => el("li", {},
       el("span", { className: `match ${match}`, textContent: names[match] }), el("span", {}, requirement, el("small", { textContent: explanation }))))) : null,
     tips ? el("div", { className: "row" }, button(tips === 1 ? "Write options for the tip" : `Write options for all ${tips} tips`, followTips, "main",
@@ -224,31 +251,44 @@ function toCheck(line) {
   });
   return el("div", { className: "check-this" }, el("p", {}, "Is this true? ", el("strong", { textContent: line.unsure.join(" · ") })),
     el("div", { className: "row" }, button("Yes, remember it", () => done(true)), button("Yes", () => done(false)),
-      button("No, let me edit", () => { editing.add(`edit:${line.text}`); show(); focusOn(`edit:${line.text}`); })));
+      button("No, let me edit", () => focusOn(`edit:${line.text}`))));
 }
 
-function lineCard(line) {
-  const isEdited = editing.has(`edit:${line.text}`);
-  const extra = editing.has(`add:${line.text}`) ? adder(line) : null;
-  if (isHeading(line)) {
-    const title = el(line.kind === "section" ? "h2" : "p", { textContent: plain(line.text) });
-    const tip = line.tip ? el("p", { className: "tip", textContent: line.tip }) : null;
-    return [el("div", { className: `heading ${line.kind}` }, title, tools(line)), tip, isEdited ? editor(line) : null, extra];
-  }
-  const text = highlight(plain(line.text), line.unsure, "mark");
-  return [el("div", { className: "card" },
-    isEdited ? editor(line) : el("div", { className: "top" }, el("p", { className: "current" }, text), tools(line)),
-    line.tip ? el("p", { className: "tip", textContent: line.tip }) : null, toCheck(line), options(line), line.contact ? null : asker(line)), extra];
+/** What waits for you at a line that is not open. */
+function chips(line) {
+  const picked = line.options.some(option => option.text === line.text);
+  const latest = line.options.findLast(option => option.round)?.round;
+  const count = picked ? 0 : line.options.filter(option => latest && option.round === latest).length;
+  const found = [busy.has(`ask:${line.text}`) && ["Writing…"], isUnsaved(line) && ["Not saved", "warn"],
+    line.unsure.length && ["Is this true?", "warn"], count ? [`${count} options`] : line.tip && ["Tip"]];
+  return found.filter(Boolean).map(([textContent, kind = ""]) => el("span", { className: `chip ${kind}`, textContent }));
+}
+
+function closedLine(line) {
+  const [text, side] = line.text.split("||");
+  return el("button", { type: "button", className: `line ${line.kind}`, title: "Click to change this line", onclick: () => select(line), data: { key: `line:${line.start}` } },
+    el("span", { className: "words" }, highlight(plain(text).trim(), line.unsure, "mark")), chips(line),
+    side ? el("span", { className: "side", textContent: plain(side).trim() }) : null);
+}
+
+function lineCard(line, open) {
+  if (line !== open) return closedLine(line);
+  const canAsk = !line.contact && !isHeading(line);
+  return [el("div", { className: "card open" }, editor(line),
+    line.contact ? el("p", { className: "hint", textContent: "Your name and contact details are never sent to the AI." }) : null,
+    line.tip ? el("p", { className: "tip", textContent: line.tip }) : null, toCheck(line),
+    canAsk ? asker(line) : null, options(line), tools(line)),
+    editing.has(`add:${line.text}`) ? adder(line) : null];
 }
 
 function showCv() {
-  redraw($("lines"), cv.lines.map(lineCard));
+  const open = openLine();
+  redraw($("lines"), cv.lines.map(line => lineCard(line, open)));
   $("impression").hidden = !cv.review.impression;
   redraw($("impression"), review(cv.review));
   $("which").replaceChildren(el("option", { value: "", textContent: "General CV" }),
     ...Object.entries(cv.vacancies).map(([value, textContent]) => el("option", { value, textContent })));
   $("which").value = cv.vacancy;
-  $("which").hidden = !Object.keys(cv.vacancies).length;
   $("review").textContent = cv.vacancy ? "Compare with vacancy" : "Review my CV";
   if ($("pages").dataset.version !== String(cv.version)) {
     $("pages").dataset.version = cv.version;
@@ -375,13 +415,13 @@ function show() {
   showCv();
   showKnowledge();
   const working = [...new Set(busy.values())].join(" ");
-  const quiet = cv.ai ? "Saved." : "Saved. Add an API key to .env to use the AI.";
+  const quiet = cv.ai ? "Saved" : "Saved. The AI is off: add an API key to .env.";
   const warnings = [message, ...cv.warnings].filter(Boolean);
   $("status").textContent = working || warnings.join(" · ") || quiet;
   $("status").className = !working && warnings.length ? "warn" : "";
-  $("toggle").textContent = know.notes.length ? `Knowledge base (${know.notes.length} to sort)` : "Knowledge base";
+  $("to-career").textContent = know.notes.length ? `My career (${know.notes.length} to sort)` : "My career";
   const { questions: count, dollars, limit } = cv.costs;
-  $("costs").textContent = count ? `AI this month: $${dollars.toFixed(2)} of $${limit}` : "";
+  $("costs").textContent = cv.ai === "plan" ? "AI on your Claude plan" : count ? `AI this month: $${dollars.toFixed(2)} of $${limit}` : "";
   $("costs").title = `${count} questions to Claude`;
   $("undo").disabled = !cv.canUndo;
   $("review").disabled = !cv.ai || busy.has("review");
@@ -396,24 +436,26 @@ function focusOn(key) {
   node?.setSelectionRange?.(node.value.length, node.value.length);
 }
 
-function togglePanel(open) {
-  document.body.classList.toggle("no-knowledge", !open);
-  $("toggle").ariaExpanded = String(open);
+function view(name) {
+  document.body.dataset.view = name;
+  for (const one of ["cv", "career"]) $(`to-${one}`).ariaCurrent = one === name ? "page" : null;
 }
 
-$("toggle").onclick = () => togglePanel(document.body.classList.contains("no-knowledge"));
+$("to-cv").onclick = () => view("cv");
+$("to-career").onclick = () => view("career");
 $("undo").onclick = () => change("/api/undo", {});
-$("which").onchange = () => change("/api/open", { vacancy: $("which").value });
+$("which").onchange = () => { selected = null; reviewOpen = false; change("/api/open", { vacancy: $("which").value }); };
 $("new-vacancy").onclick = () => { $("vacancy").hidden = false; $("job").focus(); };
 $("no-vacancy").onclick = () => { $("vacancy").hidden = true; };
 $("vacancy").onsubmit = async event => {
   event.preventDefault();
+  selected = null;
   await change("/api/vacancy", { title: $("job").value, text: $("job-text").value });
   if (message) return;
   $("vacancy").reset();
   $("vacancy").hidden = true;
 };
-$("review").onclick = () => run(async () => { cv = await call("/api/review", {}); }, "review", "Reading your CV as a recruiter…");
+$("review").onclick = () => run(async () => { cv = await call("/api/review", {}); reviewOpen = true; }, "review", "Reading your CV as a recruiter…");
 $("ask-me").onclick = () => run(async () => { ({ questions } = await call("/api/interview", {})); }, "interview", "Thinking of good questions…");
 $("new-card").onclick = () => { editing.add("card:"); show(); focusOn("card::title"); };
 $("search").oninput = () => showCards();
@@ -442,6 +484,6 @@ async function refresh() {
   }
 }
 
-togglePanel(innerWidth > 1240);
+view("cv");
 refresh();
 setInterval(() => document.hidden || refresh(), 5000);

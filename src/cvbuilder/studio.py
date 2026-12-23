@@ -71,7 +71,7 @@ class Studio:
                 "pages": len(self.pages),
                 "version": self.version,
                 "canUndo": bool(self.history),
-                "ai": self.ai is not None,
+                "ai": self.ai.payment if self.ai else "",
                 "costs": self.costs.this_month() | {"limit": self.limit},
                 "notes": len(self.inbox.notes()),
                 "phone": self.phone_link,

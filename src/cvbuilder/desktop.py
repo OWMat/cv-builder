@@ -1,0 +1,72 @@
+"""Makes the studio feel like a normal app: its own window, and an icon on the desktop."""
+
+import os
+import shutil
+import subprocess
+import sys
+import time
+import webbrowser
+from collections.abc import Callable
+from pathlib import Path
+
+ICON = Path(__file__).parent / "assets" / "icon.ico"
+HANDED_OVER = 5  # seconds; a browser that stops sooner gave the page to another window
+
+# The paths go through the environment, so no character in them can be read as code.
+SHORTCUT_SCRIPT = """
+$shell = New-Object -ComObject WScript.Shell
+$path = Join-Path $shell.SpecialFolders.Item('Desktop') 'CV Builder.lnk'
+$link = $shell.CreateShortcut($path)
+$link.TargetPath = $env:CV_PROGRAM
+$link.Arguments = '-m cvbuilder studio'
+$link.WorkingDirectory = $env:CV_FOLDER
+$link.IconLocation = $env:CV_ICON
+$link.Save()
+$path
+"""
+
+
+def find_browser() -> str | None:
+    """Chrome or Edge: these can show a page in a window of its own."""
+    folders = [os.environ.get(name) for name in ("ProgramFiles", "ProgramFiles(x86)")]
+    folders.append(os.environ.get("LOCALAPPDATA"))
+    programs = ("Google/Chrome/Application/chrome.exe", "Microsoft/Edge/Application/msedge.exe")
+    paths = [Path(folder) / program for program in programs for folder in folders if folder]
+    paths.append(Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"))
+    found = next((str(path) for path in paths if path.exists()), None)
+    return found or shutil.which("google-chrome") or shutil.which("chromium")
+
+
+def show_window(url: str, when_closed: Callable[[], None] = lambda: None) -> None:
+    """Show the studio in its own window, and wait until that is closed."""
+    browser = find_browser()
+    if browser is None:
+        webbrowser.open(url)
+        return
+    # With its own profile the window is a separate program, so we can see when it is closed.
+    profile = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".cache") / "cv-builder"
+    options = [f"--app={url}", f"--user-data-dir={profile}", "--window-size=1440,960"]
+    started = time.monotonic()
+    subprocess.run([browser, *options, "--no-first-run", "--no-default-browser-check"])
+    if time.monotonic() - started > HANDED_OVER:
+        when_closed()
+
+
+def make_shortcut(folder: Path) -> Path:
+    """Put an icon on the Windows desktop that starts the studio in this folder."""
+    if sys.platform != "win32":
+        raise ValueError("this only works on Windows")
+    paths = {
+        "CV_PROGRAM": str(Path(sys.executable).with_name("pythonw.exe")),
+        "CV_FOLDER": str(folder),
+        "CV_ICON": str(ICON),
+    }
+    done = subprocess.run(
+        ["powershell", "-NoProfile", "-Command", SHORTCUT_SCRIPT],
+        env=os.environ | paths,
+        capture_output=True,
+        text=True,
+    )
+    if done.returncode or not done.stdout.strip():
+        raise ValueError(f"the shortcut could not be made: {done.stderr.strip()}")
+    return Path(done.stdout.strip())

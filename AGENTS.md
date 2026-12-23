@@ -10,7 +10,8 @@ leaves every decision to them. For the owner and for friends who clone it.
 - `personal/`: the CV (`cv.md`), the cards (`knowledge/`), open notes (`inbox/`) and a CV per
   vacancy (`vacancies/`). Read a file again before
   changing it, since the user edits too.
-- The studio is the place to work on the CV (`uv run cv studio`), not the chat.
+- The studio is the place to work on the CV (`uv run cv studio`), not the chat. Keep it calm: the CV reads like a
+  document, and buttons only appear at the line that is open.
 
 **The one hard rule:** personal information and API keys never go to GitHub. `personal/` and `.env` are
 ignored by git. The hooks in `hooks/` check every commit and push. Never bypass them.

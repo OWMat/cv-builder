@@ -4,24 +4,47 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CV Builder</title>
+<link rel="icon" href="/assets/icon.svg">
 <link rel="stylesheet" href="/assets/studio.css">
 </head>
-<body>
+<body data-view="cv">
 <header class="bar">
-  <strong class="brand">CV Builder</strong>
-  <button id="toggle" class="quiet" aria-expanded="true" aria-controls="knowledge">Knowledge base</button>
-  <select id="which" aria-label="Which CV"></select>
-  <button id="new-vacancy">New vacancy</button>
+  <nav aria-label="Screens">
+    <button id="to-cv">My CV</button>
+    <button id="to-career">My career</button>
+  </nav>
   <p id="status" role="status">Loading…</p>
   <span id="costs"></span>
-  <button id="undo">Undo</button>
-  <button id="review" class="main">Review my CV</button>
-  <a class="button" href="/cv.pdf" target="_blank">Open PDF</a>
 </header>
-<aside id="knowledge" aria-label="Knowledge base">
+
+<main id="cv">
+  <div class="row actions">
+    <select id="which" aria-label="Which CV"></select>
+    <button id="new-vacancy">New vacancy</button>
+    <span class="space"></span>
+    <button id="undo" class="quiet">Undo</button>
+    <button id="review" class="main">Review my CV</button>
+  </div>
+  <form id="vacancy" class="card open" hidden>
+    <div class="fields">
+      <input id="job" placeholder="Job and employer, such as: AI Engineer, Harbour Logistics" aria-label="Job and employer">
+      <textarea id="job-text" rows="8" placeholder="Paste the whole vacancy here" aria-label="Text of the vacancy"></textarea>
+    </div>
+    <div class="row"><button class="main">Make a CV for this job</button><button type="button" id="no-vacancy" class="quiet">Cancel</button></div>
+    <p class="hint">You get a copy of your general CV, which itself does not change.</p>
+  </form>
+  <section id="impression" hidden></section>
+  <div id="lines"></div>
+</main>
+<section id="preview" aria-label="The CV as it will be sent">
+  <div class="row actions"><span class="space"></span><a class="button" href="/cv.pdf" target="_blank">Open PDF</a></div>
+  <div id="pages"></div>
+</section>
+
+<section id="tell" aria-label="Add to your career">
   <form id="composer">
-    <label for="thought">Tell me something about your work</label>
-    <textarea id="thought" rows="4" placeholder="Just ramble. The AI tidies it up and files it, and you approve every change."></textarea>
+    <label for="thought">What did you do lately?</label>
+    <textarea id="thought" rows="5" placeholder="Just ramble. The AI tidies it up and files it, and you approve every change."></textarea>
     <div class="row">
       <button class="main">Save and sort</button>
       <button type="button" id="ask-me">Ask me questions</button>
@@ -31,25 +54,14 @@
   </form>
   <section id="questions"></section>
   <section id="notes"></section>
+</section>
+<section id="career" aria-label="What the AI knows about you">
   <div class="row search">
     <input id="search" type="search" placeholder="Search your cards" aria-label="Search your cards">
     <button id="new-card">New card</button>
   </div>
   <section id="cards"></section>
-</aside>
-<main>
-  <form id="vacancy" class="card open" hidden>
-    <div class="fields">
-      <input id="job" placeholder="Job and employer, such as: AI Engineer, Harbour Logistics" aria-label="Job and employer">
-      <textarea id="job-text" rows="8" placeholder="Paste the whole vacancy here" aria-label="Text of the vacancy"></textarea>
-    </div>
-    <div class="row"><button class="main">Make a CV for this job</button><button type="button" id="no-vacancy">Cancel</button></div>
-    <p class="hint">You get a copy of your general CV, which itself does not change.</p>
-  </form>
-  <section id="impression" hidden></section>
-  <div id="lines"></div>
-</main>
-<section id="pages" aria-label="The CV as it will be sent"></section>
+</section>
 <script src="/assets/studio.js"></script>
 </body>
 </html>
