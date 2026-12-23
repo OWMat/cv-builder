@@ -38,6 +38,7 @@ def test_a_shortcut_starts_in_the_right_folder(monkeypatch: pytest.MonkeyPatch) 
     def run(command: list[str], env: dict[str, str], **options: bool) -> object:
         assert env["CV_FOLDER"] == str(Path("my cv"))
         assert "my cv" not in " ".join(command)
+        assert str(desktop.START) in env["CV_ARGUMENTS"]
         return subprocess.CompletedProcess(command, 0, stdout="Desktop/CV Builder.lnk\n")
 
     monkeypatch.setattr("sys.platform", "win32")

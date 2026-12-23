@@ -14,6 +14,9 @@ from pydantic import BaseModel, ValidationError
 
 from cvbuilder.claude import TIMEOUT, AIError, Claude
 
+# Without this, Windows shows a terminal for every question when the studio itself has none.
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
 
 class ClaudeCode(Claude):
     """Asks one question per run, without tools, settings or a saved conversation."""
@@ -53,6 +56,7 @@ class ClaudeCode(Claude):
                 env=environment,
                 cwd=tempfile.gettempdir(),  # away from the instructions of a project
                 timeout=TIMEOUT,
+                creationflags=NO_WINDOW,
             )
             result = json.loads(done.stdout)
         except subprocess.TimeoutExpired as error:

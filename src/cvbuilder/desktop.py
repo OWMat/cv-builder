@@ -4,12 +4,14 @@ import os
 import shutil
 import subprocess
 import sys
+import sysconfig
 import time
 import webbrowser
 from collections.abc import Callable
 from pathlib import Path
 
 ICON = Path(__file__).parent / "assets" / "icon.ico"
+START = Path(__file__).with_name("start.py")
 HANDED_OVER = 5  # seconds; a browser that stops sooner gave the page to another window
 
 # The paths go through the environment, so no character in them can be read as code.
@@ -18,7 +20,7 @@ $shell = New-Object -ComObject WScript.Shell
 $path = Join-Path $shell.SpecialFolders.Item('Desktop') 'CV Builder.lnk'
 $link = $shell.CreateShortcut($path)
 $link.TargetPath = $env:CV_PROGRAM
-$link.Arguments = '-m cvbuilder studio'
+$link.Arguments = $env:CV_ARGUMENTS
 $link.WorkingDirectory = $env:CV_FOLDER
 $link.IconLocation = $env:CV_ICON
 $link.Save()
@@ -57,7 +59,8 @@ def make_shortcut(folder: Path) -> Path:
     if sys.platform != "win32":
         raise ValueError("this only works on Windows")
     paths = {
-        "CV_PROGRAM": str(Path(sys.executable).with_name("pythonw.exe")),
+        "CV_PROGRAM": str(Path(sys.base_prefix) / "pythonw.exe"),
+        "CV_ARGUMENTS": f'"{START}" "{sysconfig.get_path("purelib")}"',
         "CV_FOLDER": str(folder),
         "CV_ICON": str(ICON),
     }
