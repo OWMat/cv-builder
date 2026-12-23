@@ -15,12 +15,24 @@ def test_closing_the_window_stops_the_studio(
     """A browser that stops at once gave the page to a window that is still open."""
     clock = iter([0, seconds])
     commands: list[list[str]] = []
+    icons: list[Path] = []
+
+    class Browser:
+        def __init__(self, command: list[str]) -> None:
+            commands.append(command)
+
+        def wait(self) -> None:
+            pass
+
     closed: list[bool] = []
     monkeypatch.setattr(desktop, "find_browser", lambda: "chrome")
     monkeypatch.setattr("time.monotonic", lambda: next(clock))
-    monkeypatch.setattr("subprocess.run", commands.append)
+    monkeypatch.setattr("subprocess.Popen", Browser)
+    monkeypatch.setattr("sys.platform", "win32")
+    monkeypatch.setattr(desktop.taskbar, "use_icon", lambda window, icon: icons.append(icon))
     desktop.show_window("http://127.0.0.1:1", lambda: closed.append(True))
     assert "--app=http://127.0.0.1:1" in commands[0]
+    assert icons == [desktop.ICON]
     assert closed == ([True] if stopped else [])
 
 

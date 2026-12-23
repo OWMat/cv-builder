@@ -10,6 +10,8 @@ import webbrowser
 from collections.abc import Callable
 from pathlib import Path
 
+from cvbuilder import taskbar
+
 ICON = Path(__file__).parent / "assets" / "icon.ico"
 START = Path(__file__).with_name("start.py")
 HANDED_OVER = 5  # seconds; a browser that stops sooner gave the page to another window
@@ -49,7 +51,10 @@ def show_window(url: str, when_closed: Callable[[], None] = lambda: None) -> Non
     profile = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".cache") / "cv-builder"
     options = [f"--app={url}", f"--user-data-dir={profile}", "--window-size=1440,960"]
     started = time.monotonic()
-    subprocess.run([browser, *options, "--no-first-run", "--no-default-browser-check"])
+    window = subprocess.Popen([browser, *options, "--no-first-run", "--no-default-browser-check"])
+    if sys.platform == "win32":
+        taskbar.use_icon(window, ICON)
+    window.wait()
     if time.monotonic() - started > HANDED_OVER:
         when_closed()
 
