@@ -18,4 +18,5 @@ leaves every decision to them. For the owner and for friends who clone it.
 ignored by git. The hooks in `hooks/` check every commit and push. Never bypass them.
 
 Code: `uv run ruff check`, `uv run ruff format` and `uv run pytest` before a commit. Test data is fictional.
-Not built yet: an easy first start for friends.
+Not built yet: help with the first cards, such as filling them from an old CV in one go. The pictures in `docs/`
+show a made-up person.

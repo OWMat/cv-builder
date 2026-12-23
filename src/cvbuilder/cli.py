@@ -1,5 +1,6 @@
 """Command-line interface: `uv run cv --help`."""
 
+import shutil
 import threading
 import urllib.request
 from functools import partial
@@ -21,6 +22,7 @@ app = typer.Typer(help="An AI CV builder that knows your whole career.", no_args
 CvPath = Annotated[Path, typer.Argument(help="The CV, in Markdown.")]
 PERSONAL = Path("personal")
 DEFAULT_CV = PERSONAL / "cv.md"
+EXAMPLE_CV = Path(__file__).parent / "assets" / "example.md"
 
 
 def _fail(message: str) -> typer.Exit:
@@ -43,7 +45,10 @@ def studio(
         desktop.show_window(url)
         return
     if not cv_path.exists():
-        raise _fail(f"{cv_path} does not exist yet. The README shows how to start one.")
+        if cv_path != DEFAULT_CV:
+            raise _fail(f"{cv_path} does not exist")
+        cv_path.parent.mkdir(exist_ok=True)
+        shutil.copy(EXAMPLE_CV, cv_path)
     load_env()
     current = Studio(cv_path, PERSONAL)
     models = {model.label for job in JOBS if (model := current.ai.model(job))}

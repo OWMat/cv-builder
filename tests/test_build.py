@@ -63,3 +63,12 @@ def test_saving_a_setting_leaves_the_rest_of_the_file(monkeypatch: pytest.Monkey
     assert setting("MONTHLY_LIMIT") == "5"
     with pytest.raises(ValueError, match="one line"):
         save_setting("MONTHLY_LIMIT", "5\nOTHER=2")
+
+
+def test_a_first_start_gives_an_example_cv(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("uvicorn.Server.run", lambda server: None)
+    result = CliRunner().invoke(app, ["studio", "--no-browser"])
+    assert result.exit_code == 0, result.output
+    assert (tmp_path / "personal" / "cv.md").exists()
+    assert list(tmp_path.rglob("*.pdf"))

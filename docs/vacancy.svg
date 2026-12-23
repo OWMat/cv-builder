@@ -1,0 +1,146 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="825" viewBox="0 0 800 825"><foreignObject width="100%" height="100%"><style xmlns="http://www.w3.org/1999/xhtml">.page {
+  color-scheme: light dark;
+  --paper: light-dark(#ffffff, #23272b);
+  --desk: light-dark(#eceef0, #15181a);
+  --panel: light-dark(#f7f8f9, #1b1f22);
+  --ink: light-dark(#1b2226, #e6e9eb);
+  --soft: light-dark(#5c6870, #9aa5ac);
+  --line: light-dark(#d5dade, #353c41);
+  --accent: light-dark(#0b6157, #57c2b3);
+  --on-accent: light-dark(#ffffff, #0d2320);
+  --tint: light-dark(#e3f1ee, #1d3633);
+  --warn: light-dark(#8f4700, #f0ad66);
+  --warn-tint: light-dark(#fdefdc, #3b2b17);
+  --cut: light-dark(#a2312b, #ef8f88);
+}
+*, ::before, ::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+.unused {
+  margin: 0; height: 100vh; display: grid; overflow: hidden;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 0.9fr);
+  font: 15px/1.5 "Segoe UI", system-ui, sans-serif; color: var(--ink); background: var(--paper);
+}
+.unused &gt; section, .unused &gt; main { display: none; }
+.unused[data-view=cv] :is(#cv, #preview), .unused[data-view=career] :is(#tell, #career),
+  .unused[data-view=settings] :is(#choices, #access) { display: block; }
+.bar { grid-column: 1 / -1; display: flex; gap: 16px; align-items: center; padding: 0 22px; border-bottom: 1px solid var(--line); }
+nav { display: flex; gap: 18px; }
+nav button { background: none; border: 0; border-bottom: 3px solid transparent; border-radius: 0; padding: 12px 1px 9px;
+  font-size: 15px; font-weight: 600; color: var(--soft); }
+nav button[aria-current] { color: var(--ink); border-color: var(--accent); }
+#status { flex: 1; margin: 0; color: var(--soft); font-size: 13.5px; text-align: right; }
+#status.warn { color: var(--warn); font-weight: 600; }
+#costs { font-size: 13.5px; color: var(--soft); font-variant-numeric: tabular-nums; }
+#cv, #preview, #tell, #career, #choices, #access { overflow-y: auto; scrollbar-width: thin; padding: 18px max(22px, calc(50% - 350px)); }
+#cv { padding-bottom: 40vh; }
+#preview, #career, #access { background: var(--desk); }
+#pages img { display: block; width: 100%; margin-bottom: 16px; background: #fff; box-shadow: 0 1px 8px #0003; }
+.actions { margin: 0 0 16px; }
+.space { flex: 1; }
+#which { width: auto; max-width: 260px; padding: 5px 8px; }
+
+button, .button { display: inline-block; font: inherit; font-size: 13.5px; line-height: 1.4; color: var(--ink); text-decoration: none;
+  background: var(--paper); border: 1px solid var(--line); border-radius: 7px; padding: 5px 11px; cursor: pointer; white-space: nowrap; }
+button:not(:disabled):hover, .button:hover { border-color: var(--soft); }
+button:disabled { opacity: .5; cursor: default; }
+button.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+button.quiet { background: none; border-color: transparent; color: var(--soft); padding-inline: 7px; }
+button.quiet:not(:disabled):hover { color: var(--ink); border-color: transparent; }
+input, textarea, select { font: inherit; font-size: 14px; color: inherit; width: 100%; background: var(--paper);
+  border: 1px solid var(--line); border-radius: 7px; padding: 7px 10px; }
+textarea { resize: vertical; field-sizing: content; max-height: 60vh; }
+input[type=checkbox] { width: auto; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.row { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 8px; align-items: center; }
+.row &gt; input:not([type=checkbox]) { flex: 1; width: auto; min-width: 120px; }
+.hint { font-size: 13px; color: var(--soft); margin: 7px 0 0; }
+.hint:empty { display: none; }
+label { font-weight: 600; font-size: 14px; }
+label.button, label.check { font-weight: 400; font-size: 13.5px; }
+label.check { display: flex; gap: 7px; align-items: center; }
+#thought { min-height: 120px; }
+#composer label:first-child { display: block; margin-bottom: 8px; font-size: 18px; font-weight: 700; }
+
+h2 { font-size: 18px; margin: 28px 0 6px; }
+h2:first-child { margin-top: 0; }
+.job { display: grid; grid-template-columns: 1fr 290px; gap: 14px; align-items: center; padding: 13px 0; border-bottom: 1px solid var(--line); }
+.job p { margin: 0; }
+.secret { -webkit-text-security: disc; }
+#limit input { flex: none; width: 90px; min-width: 0; }
+h3 { font-size: 14px; margin: 20px 0 6px; color: var(--soft); font-weight: 600; }
+/* A line of the CV, before it is opened. */
+.line { display: flex; gap: 10px; align-items: baseline; width: calc(100% + 20px); margin: 1px -10px; padding: 5px 10px;
+  border: 0; border-radius: 7px; background: none; font-size: 15px; line-height: 1.5; text-align: left; white-space: normal; }
+.line:hover { background: var(--panel); }
+.line .words { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.line .side { flex: none; font-weight: 400; font-size: 13.5px; color: var(--soft); }
+.line.name { font-size: 22px; font-weight: 700; }
+.line.section { margin-top: 24px; font-size: 18px; font-weight: 700; }
+.line.entry { margin-top: 10px; font-weight: 700; }
+.line.role { font-weight: 600; }
+.line.bullet .words { padding-left: 15px; text-indent: -15px; }
+.line.bullet .words::before { content: "•"; display: inline-block; width: 15px; text-indent: 0; color: var(--soft); }
+.chip { flex: none; font-size: 12.5px; font-weight: 600; line-height: 1.5; border-radius: 20px; padding: 1px 9px; background: var(--tint); color: var(--accent); }
+.chip.warn { background: var(--warn-tint); color: var(--warn); }
+.card { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 11px 13px; margin: 9px 0; }
+.card.open { border-color: var(--accent); }
+.current { margin: 0; }
+.tools { gap: 2px; margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line); }
+.tools button { font-size: 13px; }
+.tip { background: var(--tint); border-radius: 7px; padding: 7px 10px; margin: 9px 0 0; font-size: 14px; }
+.check-this { background: var(--warn-tint); border-radius: 7px; padding: 8px 10px; margin: 9px 0 0; font-size: 14px; }
+.check-this p { margin: 0; }
+
+.option { display: block; width: 100%; text-align: left; white-space: normal; font-size: 15px; line-height: 1.5;
+  background: none; border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; margin-top: 8px; }
+.option:hover { border-color: var(--accent); background: var(--tint); }
+.option .by { font-weight: 600; }
+.option small { display: block; margin-top: 5px; font-size: 13px; color: var(--soft); }
+.new { text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+mark { color: inherit; background: var(--warn-tint); border-bottom: 2px solid var(--warn); border-radius: 2px; }
+del { color: var(--cut); }
+ins { text-decoration: none; background: var(--tint); }
+.asked { list-style: none; margin: 12px 0 0; padding: 0; }
+.asked li { display: grid; grid-template-columns: 68px 1fr; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.asked small { display: block; font-size: 13px; color: var(--soft); }
+.match { font-weight: 600; font-size: 13px; line-height: 21px; }
+.match.strong { color: var(--accent); }
+.match.partly { color: var(--warn); }
+.match.missing { color: var(--cut); }
+#impression details { margin: 0 0 14px; }
+#impression summary { font-size: 14.5px; font-weight: 600; color: var(--ink); }
+#impression .current { margin-top: 8px; }
+details { margin-top: 8px; }
+summary { cursor: pointer; font-size: 13.5px; color: var(--soft); }
+
+.change { border-top: 1px solid var(--line); margin-top: 11px; padding-top: 11px; }
+.change p, .note p { margin: 0 0 6px; }
+.body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; max-height: 340px; overflow-y: auto; }
+.search { margin-top: 0; flex-wrap: nowrap; }
+.item &gt; summary { color: var(--ink); font-size: 14.5px; padding: 6px 0; }
+.item { border-bottom: 1px solid var(--line); margin: 0; }
+.item &gt; .body { padding-bottom: 6px; }
+.badge { font-size: 12px; color: var(--soft); margin-left: 6px; }
+.fields { display: grid; gap: 7px; }
+
+.page{color-scheme:light;width:800px;display:grid;grid-template-columns:1fr;font:15px/1.5 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.page&gt;section,.page&gt;main{display:block;overflow:visible!important;padding:20px 26px!important}.input{font-size:14px;width:100%;background:var(--paper);border:1px solid var(--line);border-radius:7px;padding:7px 10px}.input.empty{color:var(--soft)}.row&gt;.input{flex:1;width:auto}.which{flex:none!important;padding:5px 10px}.thought{min-height:80px}</style><div xmlns="http://www.w3.org/1999/xhtml" class="page" data-view="cv" style="height: 823px; box-sizing: border-box;"><header class="bar">
+  <nav>
+    <button id="to-cv" aria-current="page">My CV</button>
+    <button id="to-career">My career (1 to sort)</button>
+    <button id="to-settings">Settings</button>
+  </nav>
+  <p id="status" class="">Saved</p>
+  <span id="costs">AI on your Claude plan</span>
+</header><main id="cv">
+  <div class="row actions">
+    <div class="input which">Analytics Engineer, Example Port  ▾</div>
+    <button id="new-vacancy">New vacancy</button>
+    <span class="space"></span>
+    <button id="undo" class="quiet" disabled="">Undo</button>
+    <button id="review" class="main">Compare with vacancy</button>
+  </div>
+  
+  <section id="impression"><details class="card" open=""><summary>How you match this vacancy<span class="badge">by Claude Opus 5.6</span></summary><p class="current">I would probably invite you, but with doubts: you built a stock report and automated planning for a logistics company in Rotterdam, which is close to what this port needs. What holds you back most is that dbt is nowhere to be found, and that your best match, getting sales, planning and finance to agree on one definition of stock, is not on your CV at all. Your languages are missing too, although the vacancy asks for them.</p><ul class="asked"><li><span class="match partly">Partly</span><span>3+ years with SQL and Python<small>SQL is covered by just over three years of work since September 2023, but Python at work only shows from autumn 2025, with Tide Tracker (2024) as earlier proof.</small></span></li><li><span class="match missing">Missing</span><span>Experience with dbt<small>Nothing shows dbt, so do not suggest it; a small own project in dbt, for example on the Tide Tracker data, would give you something true to show.</small></span></li><li><span class="match strong">Strong</span><span>Builds reliable data products for planners<small>The stock report has 120 weekly users and the planning script checks its own data, but the CV mentions neither fact.</small></span></li><li><span class="match strong">Strong</span><span>Aligns stakeholders on shared definitions<small>You got sales, planning and finance to agree on one definition of available stock in about ten sessions, but this is not on the CV yet.</small></span></li><li><span class="match strong">Strong</span><span>Explains data to people who are not technical<small>You trained 30 colleagues in Power BI; the CV does not yet say they came from planning and finance.</small></span></li><li><span class="match strong">Strong</span><span>Fluent Dutch and English<small>You are a native Dutch speaker and fluent in English, but the CV does not mention languages.</small></span></li><li><span class="match strong">Strong</span><span>Power BI is a plus<small>The CV shows it in your current role, through the stock report tools and the training.</small></span></li></ul><div class="row"><button class="main">Write options for all 6 tips</button></div></details></section>
+  <div id="lines"><button class="line name"><span class="words">Jamie de Vries</span></button><button class="line text"><span class="words">Rotterdam | 06 00000000 | jamie@example.com</span></button><button class="line text"><span class="words">Data analyst who builds reports that people really use. Likes messy data, clear definitions and working with the people who need the answer.</span></button><button class="line section"><span class="words">Experience</span></button><button class="line entry"><span class="words">Harbour Logistics</span><span class="side">Rotterdam</span></button><button class="line role"><span class="words">Data Analyst | Power BI, SQL, Python</span><span class="side">Mar 2025 – Present</span></button><button class="line bullet"><span class="words">Built the central stock report with one colleague</span><span class="chip ">Tip</span></button><button class="line bullet"><span class="words">Automated the weekly container planning in Python, which saves the planners about four hours a week</span><span class="chip ">Tip</span></button><button class="line bullet"><span class="words">Trained 30 colleagues to find their own answers in Power BI</span><span class="chip ">Tip</span></button><button class="line entry"><span class="words">Example Foods</span><span class="side">Utrecht</span></button><button class="line role"><span class="words">Junior Data Analyst | SQL, Excel</span><span class="side">Sep 2023 – Feb 2025</span></button><button class="line bullet"><span class="words">Made the monthly sales figures for 40 shops, and found an error that had counted returns twice</span><span class="chip ">Tip</span></button><button class="line section"><span class="words">Projects</span></button><button class="line entry"><span class="words">Tide Tracker | github.com/example</span></button><button class="line bullet"><span class="words">Forecasts water levels at 12 stations, tested on 2,000 days</span><span class="chip ">Tip</span></button><button class="line section"><span class="words">Education</span><span class="chip ">Tip</span></button><button class="line entry"><span class="words">MSc Data Science, Example University | Grade 8.0</span><span class="side">Sep 2022 – Aug 2023</span></button><button class="line bullet"><span class="words">Thesis: Compared 4 models for forecasting container arrivals</span><span class="chip ">Tip</span></button></div>
+</main></div></foreignObject></svg>
