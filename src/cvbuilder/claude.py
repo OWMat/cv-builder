@@ -1,8 +1,11 @@
-"""Asks Claude, with an API key."""
+"""Asks Claude, with an API key.
+
+The `anthropic` package is loaded at the first question: loading it is slow, and would keep the
+window of the studio waiting.
+"""
 
 from collections.abc import Callable
 
-import anthropic
 from pydantic import BaseModel
 
 from cvbuilder.models import MAX_TOKENS, TIMEOUT, AIError, Model, Usage, refused
@@ -21,6 +24,8 @@ def ask[T: BaseModel](
     The background comes first and stays the same between questions, so Claude can reuse it for
     five minutes ("prompt caching"). Reused text costs a tenth or less of the normal price.
     """
+    import anthropic
+
     client = anthropic.Anthropic(api_key=key, timeout=TIMEOUT)
     try:
         response = client.messages.parse(
@@ -53,6 +58,8 @@ def ask[T: BaseModel](
 
 def check(key: str) -> None:
     """Ask for the list of models, which is free, to see whether a key works."""
+    import anthropic
+
     try:
         anthropic.Anthropic(api_key=key, timeout=20).models.list(limit=1)
     except anthropic.APIStatusError as error:
