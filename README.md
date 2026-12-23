@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/OWMat/cv-builder/actions/workflows/ci.yml/badge.svg)](https://github.com/OWMat/cv-builder/actions/workflows/ci.yml)
 
-An AI CV builder that knows your whole career. It is an app on your own computer: no website, no account.
+An AI CV builder that knows your whole career. It is an app on your own computer, so do not need an account.
 
 ![One line of a CV is open, with three suggestions and a reason for each](docs/cv.svg)
 
@@ -10,10 +10,9 @@ An AI CV builder that knows your whole career. It is an app on your own computer
 
 ## Why
 
-It is hard to write a CV when you have forgotten half of what you did. An AI can help, but if it knows nothing
-about you, it writes sentences that could be about anyone.
+I hate updating my CV and keeping track of it, so automated a part of it using AI. 
 
-So this app does two things: it keeps track of your work, and it uses that to help you write.
+The app does two things: it keeps track of your work, and it uses that to help you write.
 
 ## What it does
 
