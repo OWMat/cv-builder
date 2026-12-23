@@ -1,18 +1,25 @@
 """Command-line interface: `uv run cv --help`."""
 
+import threading
 import webbrowser
 from pathlib import Path
 from typing import Annotated
 
 import typer
+import uvicorn
 
 from cvbuilder import privacy
 from cvbuilder.build import build as build_cv
-from cvbuilder.editor import Editor, Server
+from cvbuilder.claude import Claude
+from cvbuilder.phone import create_phone_app, local_address, phone_key
+from cvbuilder.settings import load_env, setting
+from cvbuilder.studio import Studio
+from cvbuilder.web import create_app
 
-app = typer.Typer(help="Build a one-page CV from Markdown, and keep personal data private.")
-CvPath = Annotated[Path, typer.Argument()]
-DEFAULT_CV = Path("personal/cv.md")
+app = typer.Typer(help="An AI CV builder that knows your whole career.", no_args_is_help=True)
+CvPath = Annotated[Path, typer.Argument(help="The CV, in Markdown.")]
+PERSONAL = Path("personal")
+DEFAULT_CV = PERSONAL / "cv.md"
 
 
 def _fail(message: str) -> typer.Exit:
@@ -21,35 +28,55 @@ def _fail(message: str) -> typer.Exit:
 
 
 @app.command()
-def build(cv_path: CvPath = DEFAULT_CV) -> None:
-    """Turn a CV into a one-page PDF (and image), and flag numbers that are not in the facts."""
+def studio(
+    cv_path: CvPath = DEFAULT_CV,
+    port: int = 8377,
+    phone: Annotated[
+        bool, typer.Option("--phone", help="Also open a page for your phone, on your own Wi-Fi.")
+    ] = False,
+    browser: bool = True,
+) -> None:
+    """Work on your CV and your knowledge base in the browser."""
+    if not cv_path.exists():
+        raise _fail(f"{cv_path} does not exist yet. The README shows how to start one.")
+    load_env()
+    key = setting("ANTHROPIC_API_KEY")
+    ai = Claude(key) if key else None
+    current = Studio(cv_path, PERSONAL, ai)
+    url = f"http://127.0.0.1:{port}"
+    model = ai.model if ai else "off, add an API key to .env"
+    typer.echo(f"Studio: {url} (stop with Ctrl+C)\nAI: {model}")
+    if phone:
+        _open_for_phone(current, port + 1)
+    if browser:
+        threading.Timer(1, webbrowser.open, [url]).start()
+    uvicorn.run(create_app(current, port), host="127.0.0.1", port=port, log_level="warning")
+
+
+def _open_for_phone(current: Studio, port: int) -> None:
+    """Serve the phone page next to the studio."""
+    key = phone_key(PERSONAL)
     try:
-        pdf_path, unknown = build_cv(cv_path)
-    except (FileNotFoundError, ValueError) as error:
-        raise _fail(f"{cv_path}: {error}") from error
-    typer.echo(f"Built {pdf_path}")
-    if unknown:
-        lines = [f"  {line}" for line in unknown]
-        raise _fail("\n".join(["Not in facts.md, so check before you send this CV:", *lines]))
+        current.phone_link = f"http://{local_address()}:{port}/?key={key}"
+    except ValueError as error:
+        raise _fail(str(error)) from error
+    typer.echo(f"Phone: {current.phone_link} (on the same Wi-Fi)")
+    config = uvicorn.Config(
+        create_phone_app(current, key), host="0.0.0.0", port=port, log_level="warning"
+    )
+    threading.Thread(target=uvicorn.Server(config).run, daemon=True).start()
 
 
 @app.command()
-def edit(cv_path: CvPath = DEFAULT_CV, port: int = 8377, browser: bool = True) -> None:
-    """Improve a CV in the browser: pick or type a wording per line and see the page change."""
-    if not cv_path.exists():
-        raise _fail(f"{cv_path} does not exist")
+def build(cv_path: CvPath = DEFAULT_CV) -> None:
+    """Turn a CV into a PDF, without opening the studio."""
     try:
-        server = Server(Editor(cv_path), port)
-    except OSError as error:
-        raise _fail(f"Port {port} is in use. Is the editor already open?") from error
-    url = f"http://127.0.0.1:{port}"
-    typer.echo(f"Editing {cv_path} at {url} (stop with Ctrl+C)")
-    if browser:
-        webbrowser.open(url)
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        typer.echo("Stopped.")
+        pdf_path, rendered = build_cv(cv_path)
+    except (FileNotFoundError, ValueError) as error:
+        raise _fail(f"{cv_path}: {error}") from error
+    typer.echo(f"Built {pdf_path}")
+    for warning in rendered.warnings:
+        typer.secho(warning, fg="yellow")
 
 
 @app.command("privacy-check")
@@ -61,5 +88,5 @@ def privacy_check(history: bool = False) -> None:
     found = privacy.check_history(terms) if history else privacy.check_staged(terms)
     if found:
         lines = [f"  {violation.path}: {violation.reason}" for violation in found]
-        raise _fail("\n".join(["Blocked: possible personal data found.", *lines]))
+        raise _fail("\n".join(["Blocked: possible personal data or API key found.", *lines]))
     typer.echo(f"privacy-check: clean ({len(terms)} terms).")

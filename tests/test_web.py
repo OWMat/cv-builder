@@ -1,0 +1,79 @@
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from cvbuilder.phone import create_phone_app, phone_key
+from cvbuilder.studio import Studio
+from cvbuilder.web import create_app
+from tests.conftest import BULLET, line
+
+HOST = "http://127.0.0.1:8377"
+OURS = {"X-CV-Studio": "1"}
+
+
+@pytest.fixture
+def client(studio: Studio) -> TestClient:
+    return TestClient(create_app(studio, 8377), base_url=HOST, headers=OURS)
+
+
+def test_the_page_and_its_parts_are_served(client: TestClient) -> None:
+    assert "CV Builder" in client.get("/").text
+    assert client.get("/assets/studio.js").status_code == 200
+    assert client.get("/page/0.png").content.startswith(b"\x89PNG")
+    assert client.get("/page/9.png").status_code == 404
+    assert client.get("/cv.pdf").content.startswith(b"%PDF")
+
+
+def test_change_add_move_and_undo(client: TestClient, studio: Studio) -> None:
+    start = line(studio, BULLET)["start"]
+    place = {"start": start, "old": BULLET}
+    state = client.post("/api/add", json=place | {"kind": "bullet", "text": "New"}).json()
+    assert "New" in [found["text"] for found in state["lines"]]
+    client.post("/api/move", json=place | {"step": 1})
+    markdown = studio.cv_path.read_text(encoding="utf-8")
+    assert markdown.index("- New") < markdown.index(BULLET)
+    client.post("/api/undo")
+    new = client.post("/api/change", json=place | {"new": "Forecasts tides"}).json()
+    assert "Forecasts tides" in [found["text"] for found in new["lines"]]
+
+
+def test_a_problem_is_explained(client: TestClient) -> None:
+    answer = client.post("/api/change", json={"start": 0, "old": "gone", "new": "x"})
+    assert answer.status_code == 400
+    assert "somewhere else" in answer.json()["error"]
+
+
+def test_cards_and_notes(client: TestClient) -> None:
+    card = {"title": "Talk", "kind": "story", "body": "I gave a talk", "private": True}
+    state = client.post("/api/card", json=card).json()
+    assert [found["title"] for found in state["cards"]] == ["Tide Tracker", "Talk"]
+    state = client.post("/api/card/delete", json={"card": "talk"}).json()
+    assert len(state["cards"]) == 1
+    state = client.post("/api/file", params={"name": "cv.txt"}, content=b"Old CV").json()
+    assert state["notes"][0]["id"] == state["added"]
+    assert client.post("/api/note/finish", json={"note": state["added"]}).json()["notes"] == []
+
+
+def test_other_websites_cannot_use_the_studio(studio: Studio) -> None:
+    app = create_app(studio, 8377)
+    assert TestClient(app, base_url="http://evil.example").get("/api/state").status_code == 403
+    assert TestClient(app, base_url=HOST).post("/api/undo").status_code == 403
+
+
+def test_the_phone_can_add_notes_and_nothing_else(studio: Studio, tmp_path: Path) -> None:
+    key = phone_key(tmp_path)
+    assert phone_key(tmp_path) == key
+    phone = TestClient(create_phone_app(studio, key))
+    assert phone.get("/", params={"key": key}).status_code == 200
+    assert phone.post("/note", params={"key": key}, content=b"Ik deed iets").json()["saved"]
+    assert [(n.source, n.text) for n in studio.inbox.notes()] == [("phone", "Ik deed iets")]
+    for path in ("/api/state", "/api/knowledge", "/cv.pdf", "/page/0.png"):
+        assert phone.get(path, params={"key": key}).status_code == 404
+    assert phone.get("/").status_code == 403
+    assert phone.post("/note", params={"key": "wrong"}, content=b"x").status_code == 403
+
+
+def test_a_large_upload_is_refused(client: TestClient) -> None:
+    answer = client.post("/api/file", params={"name": "a.txt"}, content=b"x" * 20_000_001)
+    assert "20 MB" in answer.json()["error"]

@@ -1,1 +1,1 @@
-"""cv-builder: a CV written in Markdown, checked and turned into a one-page PDF."""
+"""cv-builder: an AI CV builder that knows your whole career."""

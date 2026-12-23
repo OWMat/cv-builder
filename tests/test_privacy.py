@@ -24,8 +24,8 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def test_terms_come_from_the_list_and_the_personal_files(tmp_path: Path) -> None:
     (tmp_path / "privacy.txt").write_text("# comment\nFictional  Bank\nab\n", encoding="utf-8")
-    (tmp_path / "facts.md").write_text(
-        "# Facts\njamie@example.com, 06 12345678, https://www.linkedin.com/in/jamie-dv/",
+    (tmp_path / "notes.md").write_text(
+        "# Notes\njamie@example.com, 06 12345678, https://www.linkedin.com/in/jamie-dv/",
         encoding="utf-8",
     )
     (tmp_path / "cv.md").write_text("# Jamie de Vries\n", encoding="utf-8")
@@ -59,8 +59,15 @@ def test_clean_file_passes() -> None:
 
 
 def test_personal_folder_and_documents_are_always_blocked() -> None:
-    assert find_violations("personal/facts.md", "", set())
+    assert find_violations("personal/notes.md", "", set())
     assert find_violations("output/cv.pdf", "", set())
+
+
+@pytest.mark.parametrize("start", ["sk-ant-api03-", "sk-proj-", "AIza"])
+def test_api_keys_are_blocked(start: str) -> None:
+    assert find_violations("notes.md", f"KEY={start}{'a1B2' * 10}", set())
+    assert find_violations(".env", "", set())
+    assert not find_violations(".env.example", "ANTHROPIC_API_KEY=", set())
 
 
 def test_staged_text_and_images_are_blocked(repo: Path) -> None:

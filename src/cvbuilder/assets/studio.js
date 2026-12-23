@@ -1,0 +1,404 @@
+"use strict";
+
+const $ = id => document.getElementById(id);
+const busy = new Map();      // what the AI is working on, with a text for the status line
+const drafts = new Map();    // text in fields that is not saved yet, so a refresh never loses it
+const editing = new Set();   // fields and forms that are open
+let cv = null;               // the last state of the CV
+let know = null;             // the last state of the knowledge base
+let questions = [];
+let message = "";
+
+// --- Building blocks -----------------------------------------------------------------------------
+
+function el(tag, props = {}, ...children) {
+  const { data, ...rest } = props;
+  const node = Object.assign(document.createElement(tag), rest);
+  Object.assign(node.dataset, data);
+  node.append(...children.flat(Infinity).filter(child => child !== null && child !== undefined && child !== false));
+  return node;
+}
+
+const button = (text, onclick, className = "", more = {}) =>
+  el("button", { type: "button", textContent: text, onclick, className, ...more });
+
+/** A field that keeps its text and the cursor when the page is refreshed. */
+function field(tag, key, value, props = {}) {
+  const node = el(tag, { ...props, value: drafts.get(key) ?? value, data: { key } });
+  node.addEventListener("input", () => drafts.set(key, node.value));
+  return node;
+}
+
+/** Redraw a part of the page, with the focus where it was. */
+function redraw(parent, ...children) {
+  const active = parent.contains(document.activeElement) ? document.activeElement : null;
+  const { key } = active?.dataset ?? {};
+  const range = key && active.selectionStart !== undefined ? [active.selectionStart, active.selectionEnd] : null;
+  const open = new Set([...parent.querySelectorAll("details[open][data-key]")].map(node => node.dataset.key));
+  parent.replaceChildren(...children.flat(Infinity).filter(Boolean));
+  for (const node of parent.querySelectorAll("details[data-key]")) node.open ||= open.has(node.dataset.key);
+  if (!key) return;
+  const again = [...parent.querySelectorAll("[data-key]")].find(node => node.dataset.key === key);
+  again?.focus();
+  if (range && again?.setSelectionRange) again.setSelectionRange(...range);
+}
+
+const plain = text => text.replace(/\*+/g, "").replace(/\[(.+?)\]\(.+?\)/g, "$1").replace(/\s*\|\|\s*/, "  ·  ");
+
+/** Text with the parts that match one of the pieces inside a tag. */
+function highlight(text, pieces, tag) {
+  const found = pieces.map(plain).filter(piece => piece && text.includes(piece)).sort((a, b) => b.length - a.length);
+  if (!found.length) return [text];
+  const pattern = new RegExp(`(${found.map(p => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`);
+  return text.split(pattern).filter(Boolean).map(part => found.includes(part) ? el(tag, { textContent: part }) : part);
+}
+
+/** Compare two texts word by word. Returns [kind, words] with kind "same", "new" or "cut". */
+function compare(before, after) {
+  const a = before.split(/(\s+)/).filter(Boolean), b = after.split(/(\s+)/).filter(Boolean);
+  if (a.length * b.length > 4e6) return [["cut", before], ["new", after]];
+  const table = Array.from({ length: a.length + 1 }, () => new Uint16Array(b.length + 1));
+  for (let i = a.length - 1; i >= 0; i--)
+    for (let j = b.length - 1; j >= 0; j--)
+      table[i][j] = a[i] === b[j] ? table[i + 1][j + 1] + 1 : Math.max(table[i + 1][j], table[i][j + 1]);
+  const parts = [];
+  const add = (kind, word) => parts.at(-1)?.[0] === kind ? parts.at(-1)[1] += word : parts.push([kind, word]);
+  let i = 0, j = 0;
+  while (i < a.length || j < b.length) {
+    if (i < a.length && j < b.length && a[i] === b[j]) { add("same", a[i]); i++; j++; }
+    else if (j >= b.length || (i < a.length && table[i + 1][j] >= table[i][j + 1])) add("cut", a[i++]);
+    else add("new", b[j++]);
+  }
+  return parts;
+}
+
+// --- Talking to the server -----------------------------------------------------------------------
+
+async function call(path, data, headers = { "Content-Type": "application/json" }) {
+  const body = data instanceof Blob ? data : JSON.stringify(data);
+  const request = data === undefined ? {} : { method: "POST", headers: { ...headers, "X-CV-Studio": "1" }, body };
+  let response;
+  try {
+    response = await fetch(path, request);
+  } catch {
+    throw new Error("No connection. Is `uv run cv studio` still running?");
+  }
+  const answer = await response.json().catch(() => ({ error: "Something went wrong. Look in the terminal." }));
+  if (!response.ok) throw new Error(answer.error ?? "Something went wrong. Refresh the page.");
+  return answer;
+}
+
+/** Do something and show the result. With a key, it is AI work that may take a while. */
+async function run(work, key, text) {
+  message = "";
+  if (key) { busy.set(key, text); show(); }
+  try {
+    await work();
+  } catch (error) {
+    message = error.message;
+    cv = await call("/api/state").catch(() => cv);
+  }
+  if (key) busy.delete(key);
+  show();
+}
+
+const change = (path, data) => run(async () => { cv = await call(path, data); });
+const learn = (path, data) => run(async () => { know = await call(path, data); });
+
+// --- The CV --------------------------------------------------------------------------------------
+
+function editor(line) {
+  const key = `edit:${line.text}`;
+  const box = field("textarea", key, line.text, { ariaLabel: "Your own wording" });
+  const close = () => { editing.delete(key); drafts.delete(key); };
+  const save = () => { const text = box.value; close(); change("/api/change", { start: line.start, old: line.text, new: text }); };
+  const cancel = () => { close(); show(); };
+  box.onkeydown = event => {
+    if (event.key === "Enter") { event.preventDefault(); save(); }
+    if (event.key === "Escape") cancel();
+  };
+  return el("div", {}, box, el("div", { className: "row" }, button("Save", save, "main"), button("Cancel", cancel)));
+}
+
+function adder(line) {
+  const key = `add:${line.text}`;
+  const box = field("textarea", key, "", { ariaLabel: "New line", placeholder: "Write roughly what it should say; the AI can improve it after." });
+  const kind = el("select", { ariaLabel: "Kind of line" }, [["bullet", "Bullet"], ["text", "Text"], ["section", "Section"],
+    ["entry", "Employer, school or project"], ["role", "Role"]].map(([value, text]) => el("option", { value, textContent: text })));
+  kind.style.width = "auto";
+  const close = () => { editing.delete(key); drafts.delete(key); };
+  const save = () => {
+    const text = box.value, chosen = kind.value;
+    if (!text.trim()) return;
+    close();
+    change("/api/add", { start: line.start, old: line.text, kind: chosen, text });
+  };
+  return el("div", { className: "card open" }, box,
+    el("div", { className: "row" }, button("Add below", save, "main"), kind, button("Cancel", () => { close(); show(); })));
+}
+
+function tools(line) {
+  const open = kind => { editing.add(`${kind}:${line.text}`); show(); focusOn(`${kind}:${line.text}`); };
+  const move = step => change("/api/move", { start: line.start, old: line.text, step });
+  const remove = () => change("/api/change", { start: line.start, old: line.text, new: "" });
+  const named = (symbol, title, action) => button(symbol, action, "quiet", { title, ariaLabel: title });
+  return el("div", { className: "tools" }, button("Edit", () => open("edit"), "quiet"), named("↑", "Move up", () => move(-1)),
+    named("↓", "Move down", () => move(1)), named("＋", "Add a line below", () => open("add")), named("✕", "Remove this line", remove));
+}
+
+function optionButton(line, option) {
+  const parts = compare(plain(line.text), plain(option.text)).filter(([kind]) => kind !== "cut");
+  const size = kinds => parts.filter(([kind]) => kinds.includes(kind)).reduce((sum, [, words]) => sum + words.trim().length, 0);
+  const alike = size(["same"]) > size(["new"]);  // marking every word of a new sentence helps nobody
+  const text = parts.map(([kind, words]) => {
+    const pieces = highlight(words, option.guesses, "mark");
+    return kind === "new" && alike ? el("span", { className: "new" }, pieces) : pieces;
+  });
+  // A guess can run through a changed and an unchanged part; then it is only named below the text.
+  const guesses = option.guesses.length ? el("small", {}, "Not in your knowledge base: ", el("mark", { textContent: option.guesses.join(" · ") })) : null;
+  const reason = option.reason ? el("small", { textContent: option.reason }) : null;
+  return el("button", { type: "button", className: "option",
+    onclick: () => change("/api/change", { start: line.start, old: line.text, new: option.text, option: option.id }) },
+    el("span", {}, text), reason, guesses);
+}
+
+function options(line) {
+  const others = line.options.filter(option => option.text !== line.text);
+  const latest = others.findLast(option => option.round)?.round;
+  const fresh = others.filter(option => latest ? option.round === latest : true);
+  const older = others.filter(option => !fresh.includes(option));
+  return [fresh.map(option => optionButton(line, option)),
+    older.length ? el("details", { data: { key: `older:${line.start}` } }, el("summary", { textContent: `Earlier wordings (${older.length})` }),
+      older.map(option => optionButton(line, option))) : null];
+}
+
+function asker(line) {
+  const key = `ask:${line.text}`;
+  const box = field("input", key, "", { ariaLabel: "What should change?",
+    placeholder: line.tip ? "Empty means: follow the tip" : "What should change? Or leave this empty" });
+  const working = busy.has(key);
+  const ask = () => {
+    const text = box.value;
+    drafts.delete(key);
+    run(async () => { cv = await call("/api/suggest", { start: line.start, old: line.text, ask: text }); }, key, "Writing new options…");
+  };
+  box.onkeydown = event => { if (event.key === "Enter" && !working) ask(); };
+  const said = line.asks.length ? el("p", { className: "hint", textContent: `You asked: ${line.asks.join(" → ")}` }) : null;
+  return [said, el("div", { className: "row" }, box, button(working ? "Writing…" : "Suggest", ask, "", { disabled: working || !cv.ai }))];
+}
+
+function toCheck(line) {
+  if (!line.unsure.length) return null;
+  const done = remember => run(async () => {
+    cv = await call("/api/confirm", { start: line.start, old: line.text, remember });
+    know = await call("/api/knowledge");
+  });
+  return el("div", { className: "check-this" }, el("p", {}, "Is this true? ", el("strong", { textContent: line.unsure.join(" · ") })),
+    el("div", { className: "row" }, button("Yes, remember it", () => done(true)), button("Yes", () => done(false)),
+      button("No, let me edit", () => { editing.add(`edit:${line.text}`); show(); focusOn(`edit:${line.text}`); })));
+}
+
+function lineCard(line) {
+  const isEdited = editing.has(`edit:${line.text}`);
+  const isHeading = ["section", "entry", "role", "name"].includes(line.kind);
+  const extra = editing.has(`add:${line.text}`) ? adder(line) : null;
+  if (isHeading) {
+    const title = el(line.kind === "section" ? "h2" : "p", { textContent: plain(line.text) });
+    const tip = line.tip ? el("p", { className: "tip", textContent: line.tip }) : null;
+    return [el("div", { className: `heading ${line.kind}` }, title, tools(line)), tip, isEdited ? editor(line) : null, extra];
+  }
+  const text = highlight(plain(line.text), line.unsure, "mark");
+  return [el("div", { className: "card" },
+    isEdited ? editor(line) : el("div", { className: "top" }, el("p", { className: "current" }, text), tools(line)),
+    line.tip ? el("p", { className: "tip", textContent: line.tip }) : null, toCheck(line), options(line), line.contact ? null : asker(line)), extra];
+}
+
+function showCv() {
+  redraw($("lines"), cv.lines.map(lineCard));
+  $("impression").hidden = !cv.impression;
+  redraw($("impression"), el("div", { className: "card open" }, el("p", { className: "current", textContent: cv.impression })));
+  if ($("pages").dataset.version !== String(cv.version)) {
+    $("pages").dataset.version = cv.version;
+    $("pages").replaceChildren(...Array.from({ length: cv.pages }, (_, page) =>
+      el("img", { src: `/page/${page}.png?${cv.version}`, alt: `Page ${page + 1} of your CV` })));
+  }
+}
+
+// --- The knowledge base --------------------------------------------------------------------------
+
+function cardFields(key, card) {
+  const title = field("input", `${key}:title`, card.title, { placeholder: "Title", ariaLabel: "Title" });
+  const when = field("input", `${key}:when`, card.when, { placeholder: "When, such as: since March 2025", ariaLabel: "When" });
+  const kind = field("select", `${key}:kind`, "", { ariaLabel: "Kind" });
+  kind.append(...Object.entries(know.kinds).map(([value, textContent]) => el("option", { value, textContent })));
+  kind.value = drafts.get(`${key}:kind`) ?? card.kind;
+  const body = field("textarea", `${key}:body`, card.body, { rows: 6, placeholder: "What happened, in your own words", ariaLabel: "Text" });
+  const read = () => ({ title: title.value, when: when.value, kind: kind.value, body: body.value });
+  return [el("div", { className: "fields" }, title, el("div", { className: "row" }, kind, when), body), read];
+}
+
+function closeForm(key) {
+  editing.delete(key);
+  for (const name of ["title", "when", "kind", "body", "private"]) drafts.delete(`${key}:${name}`);
+}
+
+function cardForm(card) {
+  const key = `card:${card.id}`;
+  const [fields, read] = cardFields(key, card);
+  const secret = el("input", { type: "checkbox", checked: drafts.get(`${key}:private`) ?? card.private });
+  secret.onchange = () => drafts.set(`${key}:private`, secret.checked);
+  const save = () => run(async () => {
+    know = await call("/api/card", { ...read(), private: secret.checked, card: card.id });
+    closeForm(key);
+  });
+  const remove = () => { closeForm(key); learn("/api/card/delete", { card: card.id }); };
+  return el("div", { className: "card open" }, fields,
+    el("div", { className: "row" }, el("label", { className: "check" }, secret, "Private: never send this to an AI")),
+    el("div", { className: "row" }, button("Save", save, "main"), button("Cancel", () => { closeForm(key); show(); }),
+      card.id ? button("Delete", remove, "quiet") : null));
+}
+
+function showCards() {
+  const wanted = $("search").value.trim().toLowerCase();
+  const cards = know.cards.filter(card => `${card.title} ${card.when} ${card.body}`.toLowerCase().includes(wanted));
+  const list = Object.entries(know.kinds).map(([kind, title]) => {
+    const some = cards.filter(card => card.kind === kind);
+    return some.length ? [el("h3", { textContent: title }), some.map(card => editing.has(`card:${card.id}`) ? cardForm(card)
+      : el("details", { className: "item", data: { key: `card:${card.id}` }, open: Boolean(wanted) },
+        el("summary", {}, card.title, el("span", { className: "badge", textContent: [card.private && "private", card.when].filter(Boolean).join(" · ") })),
+        el("div", { className: "body", textContent: card.body }),
+        el("div", { className: "row" }, button("Edit", () => { editing.add(`card:${card.id}`); show(); }))))] : null;
+  });
+  const empty = know.cards.length ? "Nothing found." : "Still empty. Tell something above, or add an old CV.";
+  redraw($("cards"), editing.has("card:") ? cardForm({ id: "", title: "", when: "", kind: "work", body: "", private: false }) : null,
+    list, cards.length ? null : el("p", { className: "hint", textContent: empty }));
+}
+
+function proposal(note, change, position) {
+  const key = `change:${note.id}:${change.title}`;
+  const finish = async data => { know = await call("/api/note/accept", { note: note.id, position, ...data }); closeForm(key); };
+  const what = el("p", {}, el("strong", { textContent: change.card ? `Update “${change.title}”` : `New card “${change.title}”` }), ` ${change.summary}`);
+  if (editing.has(key)) {
+    const [fields, read] = cardFields(key, change);
+    return el("div", { className: "change" }, what, fields, el("div", { className: "row" },
+      button("Save this", () => run(() => finish(read())), "main"), button("Cancel", () => { closeForm(key); show(); })));
+  }
+  const { title, kind, when, body } = change;
+  const tags = { new: "ins", cut: "del" };
+  const text = compare(change.before, body).map(([part, words]) => change.before && tags[part] ? el(tags[part], { textContent: words }) : words);
+  return el("div", { className: "change" }, what, el("div", { className: "body" }, text), el("div", { className: "row" },
+    button("Accept", () => run(() => finish({ title, kind, when, body })), "main"),
+    button("Edit", () => { editing.add(key); show(); }), button("Skip", () => learn("/api/note/skip", { note: note.id, position }))));
+}
+
+const sort = id => run(async () => { know = await call("/api/note/sort", { note: id }); }, `sort:${id}`, "Sorting your note…");
+
+/** Save a note, and let the AI sort it when there is one. */
+async function addNote(send) {
+  let added = "";
+  await run(async () => { know = await send(); added = know.added; }, "add", "Saving…");
+  if (added && cv.ai) sort(added);
+  return Boolean(added);
+}
+
+function answerBox(key, question, source) {
+  const box = field("textarea", key, "", { rows: 2, placeholder: "Your answer", ariaLabel: question });
+  const close = () => { drafts.delete(key); questions = questions.filter(other => other.question !== question); show(); };
+  const save = async () => {
+    const text = `Question: ${question}\nAnswer: ${box.value}`;
+    if (box.value.trim() && await addNote(() => call("/api/note", { text, source }))) close();
+  };
+  const asked = questions.some(other => other.question === question);
+  return el("div", {}, box, el("div", { className: "row" }, button("Save answer", save), asked ? button("Not now", close, "quiet") : null));
+}
+
+function noteCard(note) {
+  const working = busy.has(`sort:${note.id}`);
+  const short = note.text.length > 260 ? `${note.text.slice(0, 260)}…` : note.text;
+  const nothing = note.sorted && !note.changes.length && !note.questions.length;
+  return el("div", { className: "card note" },
+    el("p", {}, el("strong", { textContent: note.source === "typed" ? "Your note" : `From ${note.source}` })),
+    el("div", { className: "body", textContent: note.sorted ? short : note.text }),
+    note.changes.map((change, position) => proposal(note, change, position)),
+    note.changes.length ? null : note.questions.map((question, position) => el("div", { className: "change" }, el("p", { textContent: question }),
+      answerBox(`answer:${note.id}:${position}`, question, "interview"))),
+    nothing ? el("p", { className: "hint", textContent: "The AI found nothing new in this note." }) : null,
+    el("div", { className: "row" },
+      note.changes.length ? null : button(working ? "Sorting…" : note.sorted ? "Sort again" : "Sort with AI", () => sort(note.id), "", { disabled: working || !cv.ai }),
+      button(note.sorted ? "Done with this note" : "Put away", () => learn("/api/note/finish", { note: note.id }), "quiet")));
+}
+
+function showKnowledge() {
+  redraw($("questions"), questions.map(({ question, why }) => el("div", { className: "card" }, el("p", { className: "current" }, el("strong", { textContent: question })),
+    el("p", { className: "hint", textContent: why }), answerBox(`question:${question}`, question, "interview"))));
+  redraw($("notes"), know.notes.map(noteCard));
+  showCards();
+}
+
+// --- The whole page ------------------------------------------------------------------------------
+
+function show() {
+  if (!cv || !know) { $("status").textContent = message || "Loading…"; return; }
+  showCv();
+  showKnowledge();
+  const working = [...new Set(busy.values())].join(" ");
+  const quiet = cv.ai ? "Saved." : "Saved. Add an API key to .env to use the AI.";
+  const warnings = [message, ...cv.warnings].filter(Boolean);
+  $("status").textContent = working || warnings.join(" · ") || quiet;
+  $("status").className = !working && warnings.length ? "warn" : "";
+  $("toggle").textContent = know.notes.length ? `Knowledge base (${know.notes.length} to sort)` : "Knowledge base";
+  const { questions: count, dollars } = cv.costs;
+  $("costs").textContent = count ? `AI this month: $${dollars.toFixed(dollars < 1 ? 3 : 2)}` : "";
+  $("costs").title = `${count} questions to Claude`;
+  $("undo").disabled = !cv.canUndo;
+  $("review").disabled = !cv.ai || busy.has("review");
+  $("ask-me").disabled = !cv.ai || busy.has("interview");
+  $("composer").querySelector(".main").textContent = cv.ai ? "Save and sort" : "Save";
+  $("phone").textContent = cv.phone ? `On your phone: ${cv.phone}` : "To talk from your phone, start with: uv run cv studio --phone";
+}
+
+function focusOn(key) {
+  const node = [...document.querySelectorAll("textarea[data-key], input[data-key]")].find(node => node.dataset.key === key);
+  node?.focus();
+  node?.setSelectionRange?.(node.value.length, node.value.length);
+}
+
+function togglePanel(open) {
+  document.body.classList.toggle("no-knowledge", !open);
+  $("toggle").ariaExpanded = String(open);
+}
+
+$("toggle").onclick = () => togglePanel(document.body.classList.contains("no-knowledge"));
+$("undo").onclick = () => change("/api/undo", {});
+$("review").onclick = () => run(async () => { cv = await call("/api/review", {}); }, "review", "Reading your CV as a recruiter…");
+$("ask-me").onclick = () => run(async () => { ({ questions } = await call("/api/interview", {})); }, "interview", "Thinking of good questions…");
+$("new-card").onclick = () => { editing.add("card:"); show(); focusOn("card::title"); };
+$("search").oninput = () => showCards();
+$("composer").onsubmit = async event => {
+  event.preventDefault();
+  const text = $("thought").value;
+  if (text.trim() && await addNote(() => call("/api/note", { text }))) $("thought").value = "";
+};
+$("file").onchange = () => {
+  const [file] = $("file").files;
+  $("file").value = "";
+  if (file) addNote(() => call(`/api/file?name=${encodeURIComponent(file.name)}`, file, {}));
+};
+
+/** Notes from the phone and edits in other programs show up by themselves. */
+async function refresh() {
+  if (busy.size) return;
+  try {
+    const [newCv, newKnow] = [await call("/api/state"), await call("/api/knowledge")];
+    if (busy.size || (cv && JSON.stringify([newCv, newKnow]) === JSON.stringify([cv, know]))) return;
+    [cv, know] = [newCv, newKnow];
+    show();
+  } catch (error) {
+    $("status").textContent = error.message;
+    $("status").className = "warn";
+  }
+}
+
+togglePanel(innerWidth > 1240);
+refresh();
+setInterval(() => document.hidden || refresh(), 5000);

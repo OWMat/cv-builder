@@ -7,48 +7,33 @@ from typer.testing import CliRunner
 from cvbuilder import render
 from cvbuilder.cli import app
 from cvbuilder.document import Block, Span, parse
-from cvbuilder.facts import numbers_in, unknown_numbers
+from cvbuilder.settings import load_env, setting
 
 DATA = Path(__file__).parent / "data"
 
 
-@pytest.fixture
-def cv(tmp_path: Path) -> Path:
-    """A fictional CV in its own folder, below the facts, as for a vacancy."""
-    shutil.copy(DATA / "facts.md", tmp_path)
-    folder = tmp_path / "vacancies" / "acme"
-    folder.mkdir(parents=True)
-    return Path(shutil.copy(DATA / "cv.md", folder))
-
-
-def test_build_writes_pdf_and_image(cv: Path) -> None:
+def test_build_writes_the_pdf(tmp_path: Path) -> None:
+    cv = Path(shutil.copy(DATA / "cv.md", tmp_path))
     result = CliRunner().invoke(app, ["build", str(cv)])
     assert result.exit_code == 0, result.output
-    assert (cv.parent / "Jamie de Vries - CV.pdf").read_bytes().startswith(b"%PDF")
-    assert cv.with_suffix(".png").exists()
+    assert (tmp_path / "Jamie de Vries - CV.pdf").read_bytes().startswith(b"%PDF")
 
 
-def test_build_flags_a_number_that_is_not_in_the_facts(cv: Path) -> None:
-    cv.write_text(cv.read_text(encoding="utf-8").replace("120", "500"), encoding="utf-8")
-    result = CliRunner().invoke(app, ["build", str(cv)])
+def test_build_explains_what_is_wrong(tmp_path: Path) -> None:
+    (tmp_path / "cv.md").write_text("## No name", encoding="utf-8")
+    result = CliRunner().invoke(app, ["build", str(tmp_path / "cv.md")])
     assert result.exit_code == 1
-    assert "500 in: Built the central stock report" in result.output
+    assert "# Name" in result.output
 
 
-def test_build_without_facts_is_refused(tmp_path: Path) -> None:
-    lonely = Path(shutil.copy(DATA / "cv.md", tmp_path))
-    result = CliRunner().invoke(app, ["build", str(lonely)])
-    assert result.exit_code == 1
-    assert "no facts.md" in result.output
-
-
-def test_long_cv_gets_a_smaller_font_and_too_long_is_refused() -> None:
+def test_long_cv_gets_a_smaller_font_and_then_more_pages() -> None:
     bullet = Block("bullet", [Span("Did a thing")])
     head = parse("# Jamie\n\n## Work")
-    pdf, _ = render.render(head + [bullet] * 48)  # does not fit at the largest size
-    assert pdf.startswith(b"%PDF")
-    with pytest.raises(render.LayoutError, match="cut text"):
-        render.render(head + [bullet] * 200)
+    small = render.render(head + [bullet] * 48)  # does not fit at the largest size
+    assert (len(small.pages), small.warnings) == (1, [])
+    long = render.render(head + [bullet] * 120)
+    assert len(long.pages) > 1
+    assert "pages" in long.warnings[0]
 
 
 def test_text_missing_from_the_pdf_is_reported() -> None:
@@ -57,20 +42,12 @@ def test_text_missing_from_the_pdf_is_reported() -> None:
     assert render.missing_text(blocks, "Jamie Built a") == ["report"]
 
 
-@pytest.mark.parametrize(
-    ("text", "expected"),
-    [
-        ("almost 2,000 analysts", {"2000"}),
-        ("bijna 2.000 analisten", {"2000"}),
-        ("cijfer 7,8", {"7.8"}),
-        ("T5 and DP-600", set()),
-        ("from 9 to 2.", {"9", "2"}),
-    ],
-)
-def test_numbers_in(text: str, expected: set[str]) -> None:
-    assert numbers_in(text) == expected
-
-
-def test_unknown_numbers_names_the_line() -> None:
-    blocks = parse("- 5 reports\n- 7 users")
-    assert unknown_numbers(blocks, "There are 5 reports.") == [("7", "7 users")]
+def test_settings_come_from_the_env_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("ANTHROPIC_API_KEY", "CLAUDE_MODEL"):
+        monkeypatch.setenv(name, "")  # restores the variable after the test
+        monkeypatch.delenv(name)
+    env = tmp_path / ".env"
+    env.write_text("# CLAUDE_MODEL=no\nCLAUDE_MODEL=\nANTHROPIC_API_KEY='abc'\n", encoding="utf-8")
+    load_env(env)
+    assert setting("ANTHROPIC_API_KEY") == "abc"
+    assert setting("CLAUDE_MODEL", "the default") == "the default"

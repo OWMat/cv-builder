@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tell my CV</title>
+<style>
+  :root { color-scheme: light dark; --accent: light-dark(#0b6157, #57c2b3); --on-accent: light-dark(#fff, #0d2320);
+          --soft: light-dark(#5c6870, #9aa5ac); --line: light-dark(#d5dade, #353c41); }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100dvh; display: flex; flex-direction: column; gap: 12px; padding: 20px 16px;
+         font: 17px/1.45 system-ui, sans-serif; background: light-dark(#f7f8f9, #1b1f22); color: light-dark(#1b2226, #e6e9eb); }
+  h1 { font-size: 22px; margin: 0; }
+  p { margin: 0; color: var(--soft); font-size: 15px; }
+  textarea { flex: 1; min-height: 40dvh; font: inherit; font-size: 18px; padding: 14px; border-radius: 12px; resize: none;
+             border: 1px solid var(--line); background: light-dark(#fff, #23272b); color: inherit; }
+  button, label { display: block; width: 100%; padding: 15px; border-radius: 12px; font: inherit; font-weight: 600; text-align: center;
+                  border: 1px solid var(--accent); background: var(--accent); color: var(--on-accent); }
+  label { background: none; color: inherit; border-color: var(--line); font-weight: 400; }
+  button:disabled { opacity: .5; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<h1>What did you do?</h1>
+<p>Tap the microphone on your keyboard and talk. Rambling is fine: you sort it later on your computer.</p>
+<textarea id="text" aria-label="Your note" autofocus></textarea>
+<p id="status" role="status"></p>
+<button id="send">Save</button>
+<label>Send a file<input id="file" type="file" accept=".pdf,.docx,.txt" hidden></label>
+<script>
+const $ = id => document.getElementById(id);
+const key = encodeURIComponent(new URLSearchParams(location.search).get("key") ?? "");
+$("text").value = localStorage.getItem("draft") ?? "";
+$("text").oninput = () => localStorage.setItem("draft", $("text").value);
+
+async function send(path, body) {
+  $("send").disabled = true;
+  $("status").textContent = "Saving…";
+  let saved = false;
+  try {
+    const response = await fetch(path, { method: "POST", body });
+    saved = response.ok;
+    $("status").textContent = saved ? "Saved on your computer." : (await response.json()).error;
+  } catch {
+    $("status").textContent = "Your computer can't be reached. Your text stays here; try again at home.";
+  }
+  $("send").disabled = false;
+  return saved;
+}
+
+$("send").onclick = async () => {
+  if ($("text").value.trim() && await send(`/note?key=${key}`, $("text").value)) {
+    $("text").value = "";
+    localStorage.removeItem("draft");
+  }
+};
+$("file").onchange = () => {
+  const [file] = $("file").files;
+  if (file) send(`/file?key=${key}&name=${encodeURIComponent(file.name)}`, file);
+  $("file").value = "";
+};
+</script>
+</body>
+</html>

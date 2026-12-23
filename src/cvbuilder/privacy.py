@@ -1,4 +1,4 @@
-"""Privacy guard: keep personal data out of the public repository.
+"""Privacy guard: keep personal data and API keys out of the public repository.
 
 The search terms are the lines of `personal/privacy.txt`, plus the contact details and names found
 in the Markdown files in `personal/`. Without any terms the guard refuses, instead of passing.
@@ -17,6 +17,7 @@ IMAGES = (".png", ".jpg", ".jpeg")
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]*\w")
 LINKEDIN = re.compile(r"linkedin\.com/in/[\w-]+")
 PHONE = re.compile(r"(?<!\d)(?:\+31|0031|0)[ -]?\d(?:[ -]?\d){8}(?!\d)")
+API_KEY = re.compile(r"\b(?:sk-[\w-]{20,}|AIza[\w-]{30,}|AQ\.[\w-]{30,})")
 CV_NAME = re.compile(r"^# (.+)$", re.MULTILINE)
 
 
@@ -58,6 +59,8 @@ def find_violations(path: str, content: str, terms: set[str]) -> list[Violation]
         return [Violation(path, "file lives in personal/")]
     if path.lower().endswith(DOCUMENTS):
         return [Violation(path, "document (could be a real CV)")]
+    if path.rpartition("/")[2] == ".env" or API_KEY.search(content):
+        return [Violation(path, "contains an API key")]
     text = _normalise(f"{path}\n{content}")
     digits = re.sub(r"[ -]", "", text)  # finds a phone number however it is spaced
     return [
