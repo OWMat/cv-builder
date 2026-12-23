@@ -172,6 +172,35 @@ function options(line) {
       older.map(option => optionButton(line, option))) : null];
 }
 
+/** Ask for options for one line. An empty request follows the tip. */
+const suggest = (line, text) => run(async () => {
+  cv = await call("/api/suggest", { start: line.start, old: line.text, ask: text });
+}, `ask:${line.text}`, "Writing new options…");
+
+const isHeading = line => ["section", "entry", "role", "name"].includes(line.kind);
+const hasTip = line => line.tip && !line.contact && !isHeading(line);
+
+/** Ask for options for every line with a tip, one by one, so what Claude has read is reused. */
+async function followTips() {
+  busy.set("tips", "Following the tips…");
+  for (const line of cv.lines.filter(hasTip)) {
+    await suggest(line, "");
+    if (message) break;
+  }
+  busy.delete("tips");
+  show();
+}
+
+function review({ impression, requirements }) {
+  const tips = cv.lines.filter(hasTip).length;
+  const names = { strong: "Strong", partly: "Partly", missing: "Missing" };
+  return el("div", { className: "card open" }, el("p", { className: "current", textContent: impression }),
+    requirements.length ? el("ul", { className: "asked" }, requirements.map(({ requirement, match, explanation }) => el("li", {},
+      el("span", { className: `match ${match}`, textContent: names[match] }), el("span", {}, requirement, el("small", { textContent: explanation }))))) : null,
+    tips ? el("div", { className: "row" }, button(tips === 1 ? "Write options for the tip" : `Write options for all ${tips} tips`, followTips, "main",
+      { disabled: busy.size > 0 || !cv.ai })) : null);
+}
+
 function asker(line) {
   const key = `ask:${line.text}`;
   const box = field("input", key, "", { ariaLabel: "What should change?",
@@ -180,7 +209,7 @@ function asker(line) {
   const ask = () => {
     const text = box.value;
     drafts.delete(key);
-    run(async () => { cv = await call("/api/suggest", { start: line.start, old: line.text, ask: text }); }, key, "Writing new options…");
+    suggest(line, text);
   };
   box.onkeydown = event => { if (event.key === "Enter" && !working) ask(); };
   const said = line.asks.length ? el("p", { className: "hint", textContent: `You asked: ${line.asks.join(" → ")}` }) : null;
@@ -200,9 +229,8 @@ function toCheck(line) {
 
 function lineCard(line) {
   const isEdited = editing.has(`edit:${line.text}`);
-  const isHeading = ["section", "entry", "role", "name"].includes(line.kind);
   const extra = editing.has(`add:${line.text}`) ? adder(line) : null;
-  if (isHeading) {
+  if (isHeading(line)) {
     const title = el(line.kind === "section" ? "h2" : "p", { textContent: plain(line.text) });
     const tip = line.tip ? el("p", { className: "tip", textContent: line.tip }) : null;
     return [el("div", { className: `heading ${line.kind}` }, title, tools(line)), tip, isEdited ? editor(line) : null, extra];
@@ -215,8 +243,13 @@ function lineCard(line) {
 
 function showCv() {
   redraw($("lines"), cv.lines.map(lineCard));
-  $("impression").hidden = !cv.impression;
-  redraw($("impression"), el("div", { className: "card open" }, el("p", { className: "current", textContent: cv.impression })));
+  $("impression").hidden = !cv.review.impression;
+  redraw($("impression"), review(cv.review));
+  $("which").replaceChildren(el("option", { value: "", textContent: "General CV" }),
+    ...Object.entries(cv.vacancies).map(([value, textContent]) => el("option", { value, textContent })));
+  $("which").value = cv.vacancy;
+  $("which").hidden = !Object.keys(cv.vacancies).length;
+  $("review").textContent = cv.vacancy ? "Compare with vacancy" : "Review my CV";
   if ($("pages").dataset.version !== String(cv.version)) {
     $("pages").dataset.version = cv.version;
     $("pages").replaceChildren(...Array.from({ length: cv.pages }, (_, page) =>
@@ -347,8 +380,8 @@ function show() {
   $("status").textContent = working || warnings.join(" · ") || quiet;
   $("status").className = !working && warnings.length ? "warn" : "";
   $("toggle").textContent = know.notes.length ? `Knowledge base (${know.notes.length} to sort)` : "Knowledge base";
-  const { questions: count, dollars } = cv.costs;
-  $("costs").textContent = count ? `AI this month: $${dollars.toFixed(dollars < 1 ? 3 : 2)}` : "";
+  const { questions: count, dollars, limit } = cv.costs;
+  $("costs").textContent = count ? `AI this month: $${dollars.toFixed(2)} of $${limit}` : "";
   $("costs").title = `${count} questions to Claude`;
   $("undo").disabled = !cv.canUndo;
   $("review").disabled = !cv.ai || busy.has("review");
@@ -370,6 +403,16 @@ function togglePanel(open) {
 
 $("toggle").onclick = () => togglePanel(document.body.classList.contains("no-knowledge"));
 $("undo").onclick = () => change("/api/undo", {});
+$("which").onchange = () => change("/api/open", { vacancy: $("which").value });
+$("new-vacancy").onclick = () => { $("vacancy").hidden = false; $("job").focus(); };
+$("no-vacancy").onclick = () => { $("vacancy").hidden = true; };
+$("vacancy").onsubmit = async event => {
+  event.preventDefault();
+  await change("/api/vacancy", { title: $("job").value, text: $("job-text").value });
+  if (message) return;
+  $("vacancy").reset();
+  $("vacancy").hidden = true;
+};
 $("review").onclick = () => run(async () => { cv = await call("/api/review", {}); }, "review", "Reading your CV as a recruiter…");
 $("ask-me").onclick = () => run(async () => { ({ questions } = await call("/api/interview", {})); }, "interview", "Thinking of good questions…");
 $("new-card").onclick = () => { editing.add("card:"); show(); focusOn("card::title"); };

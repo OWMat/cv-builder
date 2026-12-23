@@ -10,7 +10,8 @@ import uvicorn
 
 from cvbuilder import privacy
 from cvbuilder.build import build as build_cv
-from cvbuilder.claude import Claude
+from cvbuilder.claude import AIError, Claude
+from cvbuilder.claude_code import ClaudeCode
 from cvbuilder.phone import create_phone_app, local_address, phone_key
 from cvbuilder.settings import load_env, setting
 from cvbuilder.studio import Studio
@@ -34,6 +35,9 @@ def studio(
     phone: Annotated[
         bool, typer.Option("--phone", help="Also open a page for your phone, on your own Wi-Fi.")
     ] = False,
+    claude_code: Annotated[
+        bool, typer.Option("--claude-code", help="Use your Claude Code login, without an API key.")
+    ] = False,
     browser: bool = True,
 ) -> None:
     """Work on your CV and your knowledge base in the browser."""
@@ -41,10 +45,13 @@ def studio(
         raise _fail(f"{cv_path} does not exist yet. The README shows how to start one.")
     load_env()
     key = setting("ANTHROPIC_API_KEY")
-    ai = Claude(key) if key else None
+    try:
+        ai = ClaudeCode() if claude_code else Claude(key) if key else None
+    except AIError as error:
+        raise _fail(str(error)) from error
     current = Studio(cv_path, PERSONAL, ai)
     url = f"http://127.0.0.1:{port}"
-    model = ai.model if ai else "off, add an API key to .env"
+    model = f"{ai.writing_model} and {ai.filing_model}" if ai else "off, add an API key to .env"
     typer.echo(f"Studio: {url} (stop with Ctrl+C)\nAI: {model}")
     if phone:
         _open_for_phone(current, port + 1)

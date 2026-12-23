@@ -7,7 +7,8 @@ leaves every decision to them. For the owner and for friends who clone it.
   inform; they never block.
 - **The AI proposes, the user decides.** Nothing changes in the CV or the cards without a click.
 - **Private cards and contact details never go to an AI.** Tests guard this.
-- `personal/`: the CV (`cv.md`), the cards (`knowledge/`) and open notes (`inbox/`). Read a file again before
+- `personal/`: the CV (`cv.md`), the cards (`knowledge/`), open notes (`inbox/`) and a CV per
+  vacancy (`vacancies/`). Read a file again before
   changing it, since the user edits too.
 - The studio is the place to work on the CV (`uv run cv studio`), not the chat.
 
@@ -15,4 +16,4 @@ leaves every decision to them. For the owner and for friends who clone it.
 ignored by git. The hooks in `hooks/` check every commit and push. Never bypass them.
 
 Code: `uv run ruff check`, `uv run ruff format` and `uv run pytest` before a commit. Test data is fictional.
-Not built yet: tailoring a CV to a vacancy, and an easy first start for friends.
+Not built yet: an easy first start for friends.

@@ -35,9 +35,12 @@ So I built a place to keep track of my work, and an editor that uses it.
 - **Bold, but honest.** The AI may guess to make a line stronger, but marks what your knowledge base does not
   say. Plain code also marks new numbers, because a model can forget to.
 - **A review** of the whole CV, as a recruiter would read it, with tips at the lines that need them.
+- **A CV per vacancy.** Paste a vacancy, and you get a copy of your CV to work on. The AI compares it with what
+  the employer asks for, and says honestly what is strong, what is missing, and what you left out.
 - **One page** when it fits, in a PDF that recruitment software can read.
-- **Cheap.** It uses Claude Haiku, which costs about a tenth of a cent per question. The page shows what you
-  spent this month.
+- **Low costs, with a limit.** Claude Opus writes, for about 1 to 5 cents per question. Claude Haiku files your
+  notes, for about a tenth of a cent. The page shows what you spent, and the AI stops at $10 a month, or at
+  another limit that you set.
 
 ## An example
 
@@ -67,10 +70,13 @@ You need [uv](https://docs.astral.sh/uv/).
 
 1. Run `uv sync`.
 2. Copy `.env.example` to `.env`, and fill in your own [Claude API key](https://platform.claude.com). You
-   pay Anthropic for what you use, so set a low monthly limit there. Without a key, everything works except
+   pay Anthropic for what you use, so set a monthly limit there too. Without a key, everything works except
    the AI.
 3. Make a folder `personal`, and copy [`tests/data/cv.md`](tests/data/cv.md) to `personal/cv.md` as a start.
 4. Run `uv run cv studio`.
+
+No API key, but you do have [Claude Code](https://claude.com/claude-code)? Then `uv run cv studio --claude-code`
+uses that login. It is a bit slower, and counts towards the limits of your plan.
 
 To add notes from your phone, run `uv run cv studio --phone` and open the link it shows, on the same Wi-Fi.
 Use the microphone on your phone's keyboard to talk.
@@ -78,7 +84,8 @@ Use the microphone on your phone's keyboard to talk.
 ## Privacy
 
 - Everything about you lives in `personal/`, which git ignores.
-- Claude gets your cards, your CV without your name and contact details, and the note or line you ask about.
+- Claude gets your cards, your CV without your name and contact details, the vacancy, and the note or line you
+  ask about.
   **Private cards are never sent.**
 - Only your own computer can open the studio. The phone page can add notes but can't read anything, and its
   link has a secret key. It has no encryption, so use it on Wi-Fi you trust.
@@ -92,6 +99,8 @@ Use the microphone on your phone's keyboard to talk.
 | [`studio.py`](src/cvbuilder/studio.py) | everything you can do: the CV, the suggestions and the notes |
 | [`assistant.py`](src/cvbuilder/assistant.py) | what the AI is asked, and marking its guesses |
 | [`claude.py`](src/cvbuilder/claude.py) | asks Claude, and counts what it costs |
+| [`claude_code.py`](src/cvbuilder/claude_code.py) | the same, through Claude Code |
+| [`vacancies.py`](src/cvbuilder/vacancies.py) | a CV per vacancy |
 | [`knowledge.py`](src/cvbuilder/knowledge.py), [`inbox.py`](src/cvbuilder/inbox.py) | the cards, and the notes that still need a place |
 | [`document.py`](src/cvbuilder/document.py), [`lines.py`](src/cvbuilder/lines.py) | read the Markdown, and change one line of it |
 | [`render.py`](src/cvbuilder/render.py) | the PDF, with [Typst](https://typst.app) |

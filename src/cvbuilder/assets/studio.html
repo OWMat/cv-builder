@@ -10,6 +10,8 @@
 <header class="bar">
   <strong class="brand">CV Builder</strong>
   <button id="toggle" class="quiet" aria-expanded="true" aria-controls="knowledge">Knowledge base</button>
+  <select id="which" aria-label="Which CV"></select>
+  <button id="new-vacancy">New vacancy</button>
   <p id="status" role="status">Loading…</p>
   <span id="costs"></span>
   <button id="undo">Undo</button>
@@ -36,6 +38,14 @@
   <section id="cards"></section>
 </aside>
 <main>
+  <form id="vacancy" class="card open" hidden>
+    <div class="fields">
+      <input id="job" placeholder="Job and employer, such as: AI Engineer, Harbour Logistics" aria-label="Job and employer">
+      <textarea id="job-text" rows="8" placeholder="Paste the whole vacancy here" aria-label="Text of the vacancy"></textarea>
+    </div>
+    <div class="row"><button class="main">Make a CV for this job</button><button type="button" id="no-vacancy">Cancel</button></div>
+    <p class="hint">You get a copy of your general CV, which itself does not change.</p>
+  </form>
   <section id="impression" hidden></section>
   <div id="lines"></div>
 </main>

@@ -52,15 +52,23 @@ def server(monkeypatch: pytest.MonkeyPatch) -> Iterator[Server]:
     running = Server(("127.0.0.1", 0), Handler)
     threading.Thread(target=running.serve_forever, daemon=True).start()
     monkeypatch.setenv("ANTHROPIC_BASE_URL", f"http://127.0.0.1:{running.server_port}")
-    monkeypatch.setenv("CLAUDE_MODEL", "")
+    monkeypatch.setenv("WRITING_MODEL", "")
+    monkeypatch.setenv("FILING_MODEL", "")
     yield running
     running.shutdown()
     running.server_close()
 
 
-def test_the_cheapest_model_answers_and_the_cost_is_counted(server: Server) -> None:
+def test_opus_writes(server: Server) -> None:
     costs: list[float] = []
-    answer = Claude("key", costs.append).ask("background", "task", Question)
+    Claude("key", costs.append).ask("background", "task", Question, writing=True)
+    assert server.received["model"] == "claude-opus-5-6"
+    assert costs == [pytest.approx(0.045)]  # 1000 x $4 + 2000 x $20 + 5000 x $0.20, per million
+
+
+def test_the_cheapest_model_files_and_the_cost_is_counted(server: Server) -> None:
+    costs: list[float] = []
+    answer = Claude("key", costs.append).ask("background", "task", Question, writing=False)
     assert answer == Question(**ANSWER)
     assert server.received["model"] == "claude-haiku-5-5"
     assert server.received["system"][0]["cache_control"] == {"type": "ephemeral"}
@@ -71,10 +79,10 @@ def test_the_cheapest_model_answers_and_the_cost_is_counted(server: Server) -> N
 def test_a_wrong_key_is_explained(server: Server) -> None:
     server.status = 401
     with pytest.raises(AIError, match="key was not accepted"):
-        Claude("key").ask("background", "task", Question)
+        Claude("key").ask("background", "task", Question, writing=False)
 
 
 def test_an_answer_that_was_stopped_is_not_used(server: Server) -> None:
     server.stop_reason = "refusal"
     with pytest.raises(AIError, match="no complete answer"):
-        Claude("key").ask("background", "task", Question)
+        Claude("key").ask("background", "task", Question, writing=False)

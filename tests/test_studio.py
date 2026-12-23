@@ -105,7 +105,7 @@ def test_costs_add_up(make_studio: Make) -> None:
     studio = make_studio(FakeClaude(wording("A"), wording("B")))
     suggest(studio)
     suggest(studio)
-    assert studio.state()["costs"] == {"questions": 2, "dollars": 0.002}
+    assert studio.state()["costs"] == {"questions": 2, "dollars": 0.002, "limit": 10.0}
 
 
 def test_the_ai_knows_the_cards_the_request_and_what_was_passed_over(make_studio: Make) -> None:
@@ -153,9 +153,9 @@ def test_a_confirmed_guess_can_be_remembered(make_studio: Make) -> None:
 
 def test_options_find_their_line_when_it_changed_in_the_meantime(make_studio: Make) -> None:
     class SlowClaude(FakeClaude):
-        def ask(self, background, task, answer):
+        def ask(self, background, task, answer, writing):
             pick(studio, BULLET, "Typed while waiting")
-            return super().ask(background, task, answer)
+            return super().ask(background, task, answer, writing)
 
     studio = make_studio(SlowClaude(wording("A")))
     suggest(studio)
@@ -172,9 +172,9 @@ def test_review_puts_tips_at_the_lines(make_studio: Make) -> None:
     studio = make_studio(model)
     number = [line["text"] for line in studio.state()["lines"]].index(BULLET)
     tips = [Tip(line=number, tip="Say who uses it"), Tip(line=999, tip="No such line")]
-    model.answers.insert(0, Review(impression="Solid.", tips=tips))
+    model.answers.insert(0, Review(impression="Solid.", requirements=[], tips=tips))
     studio.review()
-    assert studio.state()["impression"] == "Solid."
+    assert studio.state()["review"]["impression"] == "Solid."
     assert line(studio, BULLET)["tip"] == "Say who uses it"
     suggest(studio)  # an empty request follows the tip
     assert "Say who uses it" in model.asked[1]
@@ -192,6 +192,62 @@ def test_review_puts_tips_at_the_lines(make_studio: Make) -> None:
 )
 def test_new_numbers(text: str, expected: list[str]) -> None:
     assert new_numbers(text, "2000 analysts, grade 7.8") == expected
+
+
+def test_the_ai_stops_at_the_monthly_limit(make_studio: Make) -> None:
+    ai = FakeClaude(wording("A"))
+    studio = make_studio(ai)
+    studio.costs.add(studio.limit)
+    with pytest.raises(ValueError, match="limit"):
+        suggest(studio)
+    assert ai.asked == []
+
+
+# --- Vacancies ------------------------------------------------------------------------------------
+
+
+def test_a_vacancy_gets_its_own_cv(studio: Studio) -> None:
+    studio.add_vacancy("AI Engineer, Acme", "We want Python")
+    pick(studio, BULLET, "Python forecasts")
+    assert studio.state()["vacancies"] == {"ai-engineer-acme": "AI Engineer, Acme"}
+    studio.open("")
+    assert line(studio, BULLET)
+    studio.open("ai-engineer-acme")
+    assert line(studio, "Python forecasts")
+    with pytest.raises(ValueError, match="does not exist"):
+        studio.open("../..")
+
+
+def test_the_ai_reads_the_vacancy_only_for_its_own_cv(make_studio: Make) -> None:
+    ai = FakeClaude(wording("A"), wording("B"))
+    studio = make_studio(ai)
+    suggest(studio)
+    studio.add_vacancy("AI Engineer", "We want 5 years of Rust")
+    suggest(studio)
+    assert "Rust" not in ai.asked[0]
+    assert "Rust" in ai.asked[1]
+
+
+def test_numbers_from_a_vacancy_are_still_guesses(make_studio: Make) -> None:
+    studio = make_studio(FakeClaude(wording("5 years of Rust")))
+    studio.add_vacancy("AI Engineer", "We want 5 years of Rust")
+    suggest(studio)
+    assert line(studio, BULLET)["options"][0]["guesses"] == ["5"]
+
+
+def test_options_go_to_the_cv_they_were_made_for(make_studio: Make) -> None:
+    class SlowClaude(FakeClaude):
+        def ask(self, background, task, answer, writing):
+            studio.open("ai-engineer")
+            return super().ask(background, task, answer, writing)
+
+    studio = make_studio(SlowClaude(wording("A")))
+    studio.add_vacancy("AI Engineer", "Rust")
+    studio.open("")
+    suggest(studio)
+    assert line(studio, BULLET)["options"] == []
+    studio.open("")
+    assert [option["text"] for option in line(studio, BULLET)["options"]] == ["A"]
 
 
 # --- Notes ----------------------------------------------------------------------------------------

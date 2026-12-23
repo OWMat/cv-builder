@@ -20,7 +20,7 @@ class FakeClaude(Claude):
         self.answers = list(answers)
         self.asked: list[str] = []
 
-    def ask(self, background, task, answer):
+    def ask(self, background, task, answer, writing):
         self.asked.append(f"{background}\n{task}")
         given = self.answers.pop(0)
         if isinstance(given, Exception):

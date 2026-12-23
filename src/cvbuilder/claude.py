@@ -1,7 +1,7 @@
 """Claude, the AI model that helps, and what it costs.
 
-The default is Haiku, the cheapest Claude model: a suggestion costs a fraction of a cent. Another
-model can be set in `.env`.
+Writing gets the strongest wording from Opus, for 1 to 5 cents per question. Filing notes is easier
+work, so Haiku does that for about a tenth of a cent. Both can be changed in `.env`.
 """
 
 import json
@@ -14,14 +14,15 @@ from pydantic import BaseModel
 
 from cvbuilder.settings import setting
 
-DEFAULT_MODEL = "claude-haiku-5-5"
+WRITING_MODEL = "claude-opus-5-6"
+FILING_MODEL = "claude-haiku-5-5"
 MAX_TOKENS = 16_000
 TIMEOUT = 180.0  # seconds; a long thesis can take a while
 HELP = {
     400: "the request was refused; check that your account has credit",
     401: "the API key was not accepted",
     403: "the API key may not use this model",
-    404: "this model does not exist; check CLAUDE_MODEL in .env",
+    404: "this model does not exist; check the models in .env",
     429: "you reached your limit, try again later",
 }
 # Dollars per million tokens: input, output, saving text for reuse, reusing saved text.
@@ -42,24 +43,28 @@ class Claude:
     def __init__(self, key: str, on_cost: Callable[[float], None] = lambda dollars: None) -> None:
         self.key = key
         self.on_cost = on_cost
-        self.model = setting("CLAUDE_MODEL", DEFAULT_MODEL)
+        self.writing_model = setting("WRITING_MODEL", WRITING_MODEL)
+        self.filing_model = setting("FILING_MODEL", FILING_MODEL)
 
-    def ask[T: BaseModel](self, background: str, task: str, answer: type[T]) -> T:
+    def ask[T: BaseModel](self, background: str, task: str, answer: type[T], writing: bool) -> T:
         """Give Claude a task, and get an answer in the given format.
 
         The background comes first and stays the same between questions, so Claude can reuse it for
         five minutes ("prompt caching"). Reused text costs a tenth or less of the normal price.
         """
+        model = self.writing_model if writing else self.filing_model
         client = anthropic.Anthropic(api_key=self.key, timeout=TIMEOUT)
         try:
             response = client.messages.parse(
-                model=self.model,
+                model=model,
                 max_tokens=MAX_TOKENS,
                 system=[
                     {"type": "text", "text": background, "cache_control": {"type": "ephemeral"}}
                 ],
                 messages=[{"role": "user", "content": task}],
                 output_format=answer,
+                # Opus is strong enough to write well with little thinking, which saves money.
+                output_config={"effort": "low" if writing else "medium"},
             )
         except anthropic.APIStatusError as error:
             reason = HELP.get(error.status_code, "the service has a problem, try again later")
@@ -68,7 +73,7 @@ class Claude:
             raise AIError("Claude can't be reached. Check your connection.") from error
         except ValueError as error:  # the answer was cut off, so it is not valid JSON
             raise AIError("Claude gave no complete answer, try again") from error
-        self.on_cost(dollars(self.model, response.usage))
+        self.on_cost(dollars(model, response.usage))
         if response.stop_reason != "end_turn" or response.parsed_output is None:
             raise AIError(f"Claude gave no complete answer ({response.stop_reason})")
         return response.parsed_output
@@ -85,7 +90,7 @@ def dollars(model: str, usage: anthropic.types.Usage) -> float:
     prices = PRICES.get(model, (0, 0, 0, 0))
     total = sum(count * price for count, price in zip(tokens, prices, strict=True)) / 1_000_000
     is_long = usage.input_tokens + tokens[2] + tokens[3] > 100_000
-    return total * 5 if is_long and model == DEFAULT_MODEL else total  # long texts cost more
+    return total * 5 if is_long and model == FILING_MODEL else total  # long texts cost more
 
 
 class Costs:

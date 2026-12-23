@@ -43,11 +43,13 @@ def test_text_missing_from_the_pdf_is_reported() -> None:
 
 
 def test_settings_come_from_the_env_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in ("ANTHROPIC_API_KEY", "CLAUDE_MODEL"):
+    for name in ("ANTHROPIC_API_KEY", "WRITING_MODEL"):
         monkeypatch.setenv(name, "")  # restores the variable after the test
         monkeypatch.delenv(name)
     env = tmp_path / ".env"
-    env.write_text("# CLAUDE_MODEL=no\nCLAUDE_MODEL=\nANTHROPIC_API_KEY='abc'\n", encoding="utf-8")
+    env.write_text(
+        "# WRITING_MODEL=no\nWRITING_MODEL=\nANTHROPIC_API_KEY='abc'\n", encoding="utf-8"
+    )
     load_env(env)
     assert setting("ANTHROPIC_API_KEY") == "abc"
-    assert setting("CLAUDE_MODEL", "the default") == "the default"
+    assert setting("WRITING_MODEL", "the default") == "the default"

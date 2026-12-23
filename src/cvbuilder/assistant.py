@@ -39,6 +39,19 @@ In "guesses", copy every piece of your text, word for word, that says something 
 current CV and the person's request do not say: a number, a result, a role, a scale, a tool, a reason. A
 stronger claim is also a guess ("led" when they "helped"). Leave the list empty when there are none."""
 
+VACANCY = """This CV is for the vacancy below. It tells you what this employer looks for, not what the person did:
+bring forward what fits, in the words of the vacancy where they are true, and invent no match.
+
+<vacancy>
+{vacancy}
+</vacancy>"""
+
+COMPARE = """Read as the recruiter for this vacancy. In "impression", say honestly whether you would invite them.
+In "requirements", list what the vacancy asks for, at most 8, the most important first. "match" is about
+the person, so use the knowledge base too: "strong", "partly" or "missing". In "explanation", say in one
+short sentence what shows it, whether it is on the CV yet, or how to deal with what is missing.
+Let the tips make this CV fit this vacancy."""
+
 # Standalone numbers such as 500, 2,000 or 7.5, but not the digits in "T5" or "DP-600".
 NUMBER = re.compile(r"(?<![\w.,-])\d+(?:[.,]\d+)*(?!\w)")
 THOUSANDS = re.compile(r"[.,](?=\d{3}(?!\d))")
@@ -59,8 +72,15 @@ class Tip(BaseModel):
     tip: str
 
 
+class Requirement(BaseModel):
+    requirement: str
+    match: Literal["strong", "partly", "missing"]
+    explanation: str
+
+
 class Review(BaseModel):
     impression: str
+    requirements: list[Requirement]
     tips: list[Tip]
 
 
@@ -123,9 +143,13 @@ def suggest(
     line: Line,
     asks: list[str],
     earlier: list[str],
+    vacancy: str = "",
 ) -> list[Suggestion]:
     """Write new options for one line."""
-    parts = [f"<cv>\n{_numbered(lines)}\n</cv>", f"Improve this line ({line.kind}):\n{line.text}"]
+    parts = [f"<cv>\n{_numbered(lines)}\n</cv>"]
+    if vacancy:
+        parts.append(VACANCY.format(vacancy=vacancy))
+    parts.append(f"Improve this line ({line.kind}):\n{line.text}")
     if earlier:
         parts.append(
             "They have already seen these, so write something else:\n" + "\n".join(earlier)
@@ -141,7 +165,7 @@ def suggest(
     ]
     background, task = _background(knowledge), "\n\n".join(parts)
     known = "\n".join([knowledge.for_ai(), *(other.text for other in lines), *asks])
-    options = ai.ask(background, task, Suggestions).options
+    options = ai.ask(background, task, Suggestions, writing=True).options
     for option in options:
         option.text = " ".join(option.text.split())
         listed = " ".join(option.guesses)
@@ -150,7 +174,7 @@ def suggest(
     return [option for option in options if option.text]
 
 
-def review(ai: Claude, knowledge: KnowledgeBase, lines: list[Line]) -> Review:
+def review(ai: Claude, knowledge: KnowledgeBase, lines: list[Line], vacancy: str = "") -> Review:
     """Read the whole CV like a recruiter, with knowledge of what was left out."""
     task = f"""<cv>
 {_numbered(lines)}
@@ -163,7 +187,11 @@ In "tips": the changes that matter most, at most 8, the most important first. Fo
 of the line and say in one or two sentences what to change and why. Look for strong things in the
 knowledge base that the CV leaves out, lines that say little, repetition, and anything unclear to an
 outsider. Do not rewrite the line, and do not make up tips for lines that are good."""
-    return ai.ask(_background(knowledge), task, Review)
+    if vacancy:
+        task += "\n\n" + VACANCY.format(vacancy=vacancy) + "\n\n" + COMPARE
+    else:
+        task += '\nLeave "requirements" empty.'
+    return ai.ask(_background(knowledge), task, Review, writing=True)
 
 
 def sort_note(ai: Claude, knowledge: KnowledgeBase, note: Note) -> Filing:
@@ -191,7 +219,7 @@ Work out what they mean, and put it in the knowledge base.
 - In "questions", ask at most 2 short questions, only where the answer would make their CV stronger.
 Leave "changes" empty if the note has nothing to remember. Write in the language of the knowledge base,
 or in the language of the note when the knowledge base is empty."""
-    return ai.ask(_background(knowledge), task, Filing)
+    return ai.ask(_background(knowledge), task, Filing, writing=False)
 
 
 def interview(ai: Claude, knowledge: KnowledgeBase, lines: list[Line]) -> list[Question]:
@@ -205,4 +233,4 @@ their CV: results they did not mention, the size of something, what they decided
 hard, what others said, or experience that seems to be missing. Do not ask what the knowledge base
 already answers. Each question is short, about one concrete thing, and easy to answer by talking.
 In "why", say in a few words what it could add."""
-    return ai.ask(_background(knowledge), task, Questions).questions[:4]
+    return ai.ask(_background(knowledge), task, Questions, writing=False).questions[:4]

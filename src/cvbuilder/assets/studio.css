@@ -26,6 +26,7 @@ body.no-knowledge #knowledge { display: none; }
   background: var(--paper); border-bottom: 1px solid var(--line); }
 .brand { font-size: 16px; margin-right: 4px; }
 #status { flex: 1; margin: 0; color: var(--soft); min-width: 0; }
+#which { width: auto; max-width: 280px; padding: 5px 8px; }
 #costs { font-size: 13.5px; color: var(--soft); font-variant-numeric: tabular-nums; }
 #status.warn { color: var(--warn); font-weight: 600; }
 #knowledge, main, #pages { overflow-y: auto; scrollbar-width: thin; padding: 18px; }
@@ -79,6 +80,13 @@ h3 { font-size: 14px; margin: 20px 0 6px; color: var(--soft); font-weight: 600; 
 mark { color: inherit; background: var(--warn-tint); border-bottom: 2px solid var(--warn); border-radius: 2px; }
 del { color: var(--cut); }
 ins { text-decoration: none; background: var(--tint); }
+.asked { list-style: none; margin: 12px 0 0; padding: 0; }
+.asked li { display: grid; grid-template-columns: 68px 1fr; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.asked small { display: block; font-size: 13px; color: var(--soft); }
+.match { font-weight: 600; font-size: 13px; line-height: 21px; }
+.match.strong { color: var(--accent); }
+.match.partly { color: var(--warn); }
+.match.missing { color: var(--cut); }
 details { margin-top: 8px; }
 summary { cursor: pointer; font-size: 13.5px; color: var(--soft); }
 

@@ -103,6 +103,16 @@ def create_app(studio: Studio, port: int) -> FastAPI:
         studio.review()
         return studio.state()
 
+    @app.post("/api/open")
+    def open_cv(vacancy: Annotated[str, Body(embed=True)]) -> dict[str, Any]:
+        studio.open(vacancy)
+        return studio.state()
+
+    @app.post("/api/vacancy")
+    def add_vacancy(title: Text, text: Text) -> dict[str, Any]:
+        studio.add_vacancy(title, text)
+        return studio.state()
+
     @app.get("/api/knowledge")
     def knowledge() -> dict[str, Any]:
         return studio.knowledge_state()
