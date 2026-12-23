@@ -2,90 +2,113 @@
 
 [![CI](https://github.com/OWMat/cv-builder/actions/workflows/ci.yml/badge.svg)](https://github.com/OWMat/cv-builder/actions/workflows/ci.yml)
 
-Turns a CV in Markdown into a one-page PDF, checks its numbers against my own notes, and keeps my
-personal data off GitHub.
+An AI CV builder that knows your whole career. It is a small web app that runs on your own computer: you
+start it, and it opens in your browser. There is no website and no account.
 
 ## Why
 
-Keeping a CV up to date in Word means fighting the layout, and after a few versions for different
-vacancies it is hard to say whether every number is still right. I wanted my CV to work like code:
-plain text, checked automatically, and built with one command.
+When I had to update my CV, I had forgotten half of what I had done. And when I asked an AI for help, it wrote
+sentences that could be about anyone, because it knew nothing about me.
 
-```mermaid
-flowchart LR
-    notes[facts.md<br>what I did] --> check
-    cv[cv.md<br>the CV] --> check{Numbers match?}
-    cv --> fit[Fit to one page] --> pdf[PDF]
-    check -- no --> warn[Warning with the line]
-```
+So I built a place to keep track of my work, and an editor that uses it.
+
+## How it works
+
+1. **Tell it what you did**, whenever something happens. Type it, or talk into your phone.
+2. **The AI files it** in your knowledge base, after you approve.
+3. **Open your CV** and ask for better wording. The AI knows your work, so its suggestions are about you.
+4. **Choose what you like**, and download the PDF.
 
 ## What it does
 
-- **Fits one page.** It tries font sizes from large to small and keeps the largest that fits. If even the
-  smallest is too long, it refuses.
-- **Compares wordings.** `cv edit` opens a local page with the alternatives per line next to the real CV. Pick
-  one or type your own, and the page changes right away.
-- **Checks the numbers.** Every number on the CV has to appear in my notes, however it is written: 2,000,
-  2.000 and 2000 are the same.
-- **Stays readable for recruitment software.** The text is read back from the PDF and compared with the
-  source.
-- **Keeps personal data private.** Git hooks search every commit and push for my name, contact details and
-  employers.
+**Knowledge base**
 
-## What it looks like
+- **Ramble, and the AI files it.** It understands "about 150 people, no wait, 160", proposes changes to your
+  cards and shows exactly what changes. Nothing is saved until you accept it.
+- **Asks good questions** about what is missing, such as what got faster because of your work.
+- **Reads files**, such as an old CV or a thesis (PDF, Word or text).
+- **Stays yours.** Every card is a small Markdown file that you can edit anywhere.
 
-The CV is a Markdown file. Text after `||` goes to the right of the page.
+**Studio**
 
-```markdown
-### **Harbour Logistics** || Rotterdam
+- **Suggestions with a reason**, per line, next to the real page. Say what should change, or just ask.
+- **Bold, but honest.** The AI may guess to make a line stronger, but marks what your knowledge base does not
+  say. Plain code also marks new numbers, because a model can forget to.
+- **A review** of the whole CV, as a recruiter would read it, with tips at the lines that need them.
+- **One page** when it fits, in a PDF that recruitment software can read.
+- **Cheap.** It uses Claude Haiku, which costs about a tenth of a cent per question. The page shows what you
+  spent this month.
 
-#### **Data Analyst** | *Power BI, SQL* || Mar 2025 – Present
+## An example
 
-- Built the central stock report with one colleague; 6 warehouses and 500 weekly users rely on it
+You say, on your phone:
+
+> so eh yesterday we uhm rolled the stock report out to two more warehouses so its 8 now not 6, and I think
+> about 150 people use it weekly, no wait 160
+
+The AI proposes a change to the card "Central stock report":
+
+```diff
+- 120 weekly users, 6 warehouses.
++ About 160 weekly users, 8 warehouses.
++ Rolled out to two more warehouses on 22 December 2026 (from 6 to 8).
 ```
 
-If a number is not in the notes, the build says so:
+And for the line *"Built the central stock report with one colleague"*, the studio suggests:
 
-```text
-$ uv run cv build
-Built personal/Jamie de Vries - CV.pdf
-Not in facts.md, so check before you send this CV:
-  500 in: Built the central stock report with one colleague; 6 warehouses and 500 weekly users rely on it
-```
+> Replaced separate Excel files in 6 warehouses with one stock report, built with a colleague, for 120 weekly
+> users
+>
+> *Shows what changed and at what scale, but leaves out your work on the shared definition.*
 
-## Privacy
-
-Everything personal lives in `personal/`, which git ignores. The hooks are a second lock. They also find a
-name that is split over two lines or a phone number with other spacing, and they block PDFs and images,
-because those can't be searched reliably. If the list of search terms is missing, the hook refuses
-instead of letting everything through.
-
-## Use it for your own CV
+## Start
 
 You need [uv](https://docs.astral.sh/uv/).
 
-1. Run `uv sync`, and turn on the privacy hooks with `git config core.hooksPath hooks`.
-2. Write down what you did in `personal/facts.md`, in any form.
-3. List your name and employers in `personal/privacy.txt`, one per line.
-4. Write your CV in `personal/cv.md`; [`tests/data/cv.md`](tests/data/cv.md) is a fictional example.
-5. Run `uv run cv edit` to improve it in the browser, or `uv run cv build` to only make the PDF.
+1. Run `uv sync`.
+2. Copy `.env.example` to `.env`, and fill in your own [Claude API key](https://platform.claude.com). You
+   pay Anthropic for what you use, so set a low monthly limit there. Without a key, everything works except
+   the AI.
+3. Make a folder `personal`, and copy [`tests/data/cv.md`](tests/data/cv.md) to `personal/cv.md` as a start.
+4. Run `uv run cv studio`.
 
-[`.claude/`](.claude) has optional [Claude Code](https://claude.com/claude-code) instructions for going
-through the text, including a fact-checker and a recruiter as second readers. The button
-"Ask for new options" in the editor leaves a request for it. With these, your notes and CV are sent to the
-AI provider.
+To add notes from your phone, run `uv run cv studio --phone` and open the link it shows, on the same Wi-Fi.
+Use the microphone on your phone's keyboard to talk.
+
+## Privacy
+
+- Everything about you lives in `personal/`, which git ignores.
+- Claude gets your cards, your CV without your name and contact details, and the note or line you ask about.
+  **Private cards are never sent.**
+- Only your own computer can open the studio. The phone page can add notes but can't read anything, and its
+  link has a secret key. It has no encryption, so use it on Wi-Fi you trust.
+- If you publish your copy: `git config core.hooksPath hooks` turns on a check that blocks commits and pushes
+  with your personal data or API keys. List your name and employers in `personal/privacy.txt`, one per line.
 
 ## Code
 
 | Where | What |
 |---|---|
-| [`document.py`](src/cvbuilder/document.py) | reads the Markdown |
-| [`render.py`](src/cvbuilder/render.py), [`cv.typ`](templates/cv.typ) | make the one-page PDF, with [Typst](https://typst.app) |
-| [`editor.py`](src/cvbuilder/editor.py), [`editor.html`](templates/editor.html) | the local editor, without extra packages |
-| [`facts.py`](src/cvbuilder/facts.py) | checks the numbers |
-| [`privacy.py`](src/cvbuilder/privacy.py) | searches for personal data |
+| [`studio.py`](src/cvbuilder/studio.py) | everything you can do: the CV, the suggestions and the notes |
+| [`assistant.py`](src/cvbuilder/assistant.py) | what the AI is asked, and marking its guesses |
+| [`claude.py`](src/cvbuilder/claude.py) | asks Claude, and counts what it costs |
+| [`knowledge.py`](src/cvbuilder/knowledge.py), [`inbox.py`](src/cvbuilder/inbox.py) | the cards, and the notes that still need a place |
+| [`document.py`](src/cvbuilder/document.py), [`lines.py`](src/cvbuilder/lines.py) | read the Markdown, and change one line of it |
+| [`render.py`](src/cvbuilder/render.py) | the PDF, with [Typst](https://typst.app) |
+| [`web.py`](src/cvbuilder/web.py), [`phone.py`](src/cvbuilder/phone.py), [`assets/`](src/cvbuilder/assets) | the pages, without a JavaScript framework |
+| [`privacy.py`](src/cvbuilder/privacy.py) | searches for personal data and keys |
+
+The cards go to the AI in full with every question. A career fits easily in what a model can read at once, so
+there is no need for a vector database, which would search for the "relevant" parts and could miss some.
+
+The first version was much stricter: every line had to cite its source. The checks worked, but the text got
+worse, so I rebuilt it around the person who decides.
 
 ```sh
 uv run pytest
 uv run ruff check && uv run ruff format --check
 ```
+
+## Use
+
+You may use and change this for your own CV. For anything else, please ask.
