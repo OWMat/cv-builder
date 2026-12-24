@@ -4,10 +4,12 @@ A "line" is one heading, bullet or paragraph, also when it is wrapped in the fil
 which text it expects to find, so an edit made in another program is never overwritten.
 """
 
+import re
 from dataclasses import dataclass
 
-from cvbuilder.document import HEADING, HEADINGS
-
+HEADINGS = {"#": "name", "##": "section", "###": "entry", "####": "role"}
+HEADING = re.compile(r"(#{1,4})\s+(.*)")
+COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 MARKS = {kind: f"{mark} " for mark, kind in HEADINGS.items()} | {"bullet": "- ", "text": ""}
 LEVELS = {"name": 1, "section": 2, "entry": 3, "role": 4, "bullet": 5, "text": 5}
 
@@ -30,6 +32,8 @@ def read(markdown: str) -> list[Line]:
     """All lines of the CV. Text runs on until the next blank line, heading or bullet."""
     found: list[Line] = []
     continues = False
+    # A comment is not on the CV, but it does take up lines in the file.
+    markdown = COMMENT.sub(lambda comment: "\n" * comment[0].count("\n"), markdown)
     for number, raw in enumerate(markdown.splitlines()):
         text = raw.strip()
         if heading := HEADING.fullmatch(text):

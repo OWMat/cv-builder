@@ -7,9 +7,8 @@ In a heading, everything after `||` goes to the right side of the page, such as 
 import re
 from dataclasses import dataclass, field
 
-HEADINGS = {"#": "name", "##": "section", "###": "entry", "####": "role"}
-HEADING = re.compile(r"(#{1,4})\s+(.*)")
-COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
+from cvbuilder.lines import read
+
 INLINE = re.compile(r"\*\*(?P<bold>.+?)\*\*|\*(?P<italic>.+?)\*|\[(?P<label>.+?)\]\((?P<url>.+?)\)")
 
 
@@ -67,26 +66,19 @@ def _block(kind: str, text: str) -> Block:
 
 
 def parse(markdown: str) -> list[Block]:
-    """Turn Markdown into blocks. Text runs on until the next blank line, heading or bullet."""
-    found: list[tuple[str, str]] = []
-    continues = False
-    for raw in COMMENT.sub("", markdown).splitlines():
-        line = raw.strip()
-        if heading := HEADING.fullmatch(line):
-            found.append((HEADINGS[heading[1]], heading[2]))
-            continues = False
-        elif line.startswith("- "):
-            found.append(("bullet", line[2:].strip()))
-            continues = True
-        elif not line:
-            continues = False
-        elif continues:
-            kind, text = found[-1]
-            found[-1] = (kind, f"{text} {line}")
-        else:
-            found.append(("text", line))
-            continues = True
-    return [_block(kind, text) for kind, text in found]
+    """Turn Markdown into blocks, one for every line that can be changed in the studio."""
+    return [_block(line.kind, line.text) for line in read(markdown)]
+
+
+def to_text(markdown: str) -> str:
+    """The CV without any styling, to paste in an application form."""
+    rows: list[str] = []
+    for block in parse(markdown):
+        sides = ["".join(span.text for span in side) for side in (block.left, block.right)]
+        if block.kind != "bullet" and rows:
+            rows.append("")
+        rows.append(("- " if block.kind == "bullet" else "") + ", ".join(filter(None, sides)))
+    return "\n".join(rows) + "\n"
 
 
 def name_of(blocks: list[Block]) -> str:
