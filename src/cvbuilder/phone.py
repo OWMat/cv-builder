@@ -92,6 +92,7 @@ class PhonePage:
         listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         try:
             listener.bind((NETWORK, self.port))
+            listener.listen()  # now a phone can already wait while the page starts
         except OSError as error:
             listener.close()
             raise ValueError(
