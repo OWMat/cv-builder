@@ -4,7 +4,7 @@
 #show: setup.with((x: 1.6cm, y: 1.5cm))
 
 #if cv.photo {
-  header(width - 3.4cm, name-size: 2em, separator: [ | ], fill: black, picture: photo(2.8cm, height: 3.4cm))
+  header(width - 3.1cm, name-size: 2em, separator: [ | ], fill: black, picture: photo(2.5cm, height: 3.1cm))
 } else {
   block(spot(cv.name, width, align(center, text(size: 2em, weight: "bold", styled(cv.name.left)))))
   for b in cv.contact {
@@ -14,7 +14,7 @@
 
 #for b in cv.blocks {
   if b.kind == "section" {
-    title(b, width, stroke: (bottom: 0.6pt + accent), inset: (bottom: 0.35em),
+    title(b, width, stroke: (bottom: 0.5pt + accent), inset: (bottom: 0.4em),
       text(size: 1.18em, weight: "bold", fill: accent, styled(b.left)))
   } else if b.kind in ("entry", "role") { row(b, width) }
   else if b.kind == "bullet" { bullet(b, width) }

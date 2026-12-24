@@ -12,7 +12,7 @@
   set page(paper: "a4", margin: margin, ..page-options)
   set text(font: cv.font, size: cv.size * 1pt, hyphenate: false)
   set par(leading: 0.55em * calc.min(air, 1.2), spacing: 0.7em * air)
-  set list(indent: 0.3em, body-indent: 0.5em)
+  set list(indent: 0.15em, body-indent: 0.6em, marker: text(fill: luma(45%), sym.bullet))
   body
 }
 
@@ -47,6 +47,10 @@
   image("photo.svg", width: 100%, height: 100%, fit: "cover"),
 ) }
 
+// An employer or school is a bit larger than the roles below it, so you see where one starts.
+#let sized(b, body) = if b.kind == "entry" { text(size: 1.07em, body) } else { body }
+#let hairline = 0.5pt + luma(80%)
+
 // A heading with something on the right, such as a date.
 #let row(b, width, above: 0.95em, right: body => body) = block(
   above: above * air,
@@ -55,7 +59,8 @@
   spot(b, width, grid(
     columns: (1fr, auto),
     column-gutter: 1em,
-    styled(b.left), right(styled(b.right)),
+    align: bottom,
+    sized(b, styled(b.left)), right(styled(b.right)),
   )),
 )
 #let bullet(b, width) = block(above: 0.62em * air, below: 0.62em * air, spot(b, width, list(styled(b.left))))
@@ -69,14 +74,17 @@
 )
 
 // The name and contact details above each other, with the photo next to them.
-#let header(width, name-size: 2.2em, separator: [ #sym.dot.c ], fill: soft, picture: none) = grid(
+#let header(width, name-size: 2.2em, name-fill: auto, separator: [ #sym.dot.c ], fill: soft, picture: none) = grid(
   columns: (1fr, auto),
   column-gutter: 1.2em,
   align: horizon,
   {
-    spot(cv.name, width, text(size: name-size, weight: 600, styled(cv.name.left)))
+    spot(cv.name, width, {
+      set text(fill: name-fill) if name-fill != auto
+      text(size: name-size, weight: 600, styled(cv.name.left))
+    })
     for b in cv.contact {
-      block(above: 0.8em, below: 0pt, spot(b, width, text(fill: fill, contact(b, separator))))
+      block(above: 1em, below: 0pt, spot(b, width, text(fill: fill, contact(b, separator))))
     }
   },
   picture,
