@@ -27,6 +27,44 @@ export function el(tag, props = {}, ...children) {
 
 export const button = (text, onclick, className = "", more = {}) =>
   el("button", { type: "button", textContent: text, onclick, className, ...more });
+const ICONS = {
+  close: "M6 6l12 12M18 6L6 18", up: "M12 19V5M6 11l6-6 6 6", down: "M12 5v14M6 13l6 6 6-6", add: "M12 5v14M5 12h14",
+  remove: "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v5M14 11v5",
+  link: "M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1",
+};
+export function icon(name) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  svg.innerHTML = `<path d="${ICONS[name]}"/>`;
+  return svg;
+}
+/** A button with a small picture. The label is for screen readers, and shows when you point at it. */
+export const iconButton = (name, label, onclick, className = "") =>
+  el("button", { type: "button", title: label, ariaLabel: label, onclick, className: `icon ${className}` }, icon(name));
+
+const opened = new Set();
+export const openGroup = key => opened.add(key);
+/** A row with a title and a number. Click it to see what is in it; it stays open after a refresh. */
+export function group(key, title, count, ...children) {
+  const node = el("details", { className: "group", open: opened.has(key) },
+    el("summary", { data: { key: `group:${key}` } }, el("span", { textContent: title }), count ? el("span", { className: "number", textContent: count }) : null),
+    el("div", { className: "inside" }, children));
+  node.addEventListener("toggle", () => { if (node.isConnected) opened[node.open ? "add" : "delete"](key); });
+  return node;
+}
+
+/** How well someone matches a vacancy: a bar with a part for every answer, and the same in words. */
+export function matchBar(matches) {
+  const some = Object.entries(matches).filter(([, count]) => count);
+  if (!some.length) return null;
+  return el("div", { className: "matches" }, el("div", { className: "bar-parts", ariaHidden: "true" }, some.map(([name, count]) => {
+    const part = el("i", { className: name });
+    part.style.flexGrow = count;
+    return part;
+  })), el("small", { textContent: some.map(([name, count]) => `${count} ${name}`).join(", ") }));
+}
+
 export const hint = textContent => el("p", { className: "hint", textContent });
 export const row = (...children) => el("div", { className: "row" }, children);
 

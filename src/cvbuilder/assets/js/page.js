@@ -41,12 +41,21 @@ function spots(page) {
   return app.cv.lines.flatMap(line => line.places.filter(place => place.page === page).map(place => {
     const note = mark(line);
     const spot = el("button", { type: "button", className: `spot${line === open ? " open" : ""}`, data: { key: `spot:${line.start}` },
-      ariaLabel: [plain(line.text), note?.[1]].filter(Boolean).join(". "), title: note?.[1] ?? "", onclick: () => select(line) },
-      note ? el("span", { className: `dot ${note[0]}` }) : null);
+      ariaLabel: [plain(line.text), note?.[1]].filter(Boolean).join(". "), onclick: () => select(line) });
     const sizes = { left: place.x, top: place.y, width: place.width, height: place.height };
     for (const [side, size] of Object.entries(sizes)) spot.style[side] = `${size * 100}%`;
-    return spot;
-  }));
+    return note ? [spot, flag(line, place, note)] : spot;
+  }).flat());
+}
+
+/** A coloured line beside the page, next to a line of the CV that has something for you. */
+function flag(line, place, [kind, text]) {
+  const side = place.x > 0.5 ? "right" : "left";
+  const node = el("button", { type: "button", tabIndex: -1, ariaHidden: "true", className: `flag ${side} ${kind}`, onclick: () => select(line) },
+    el("span", { textContent: text }));
+  node.style.top = `${place.y * 100}%`;
+  node.style.height = `${place.height * 100}%`;
+  return node;
 }
 
 onShow(() => {
@@ -74,7 +83,8 @@ onShow(() => {
   $("which").value = cv.open;
   $("undo").disabled = !cv.canUndo;
   $("pdf").href = isLetter ? "/letter.pdf" : "/cv.pdf";
-  $("pdf").textContent = isLetter ? "Open letter" : "Open PDF";
+  $("pdf").firstChild.data = isLetter ? "Letter as PDF" : "PDF";
+  $("word").hidden = $("copy").hidden = isLetter;
 });
 
 function drawSpots() {

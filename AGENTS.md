@@ -14,6 +14,8 @@ friends who clone it.
   changing it, since the user edits too.
 - The studio is the place to work on the CV (`uv run cv studio`), not the chat. Keep it calm: the page shows the real
   CV, a line opens in the panel next to it when you click it, and buttons are only in that panel.
+- The app itself is white and grey, with green only for the main button and for what needs attention, so it does not
+  compete with the colour of the CV. New functions go in a row that opens (`group` in `core.js`), not in a longer page.
 - A CV for a vacancy that was sent never changes by itself, and gets no more proposals from the general CV.
 - A template is one Typst file in `assets/templates/`. Wrap every line in `spot`, so it can be clicked, and change no text:
   recruitment software has to find it in the PDF.

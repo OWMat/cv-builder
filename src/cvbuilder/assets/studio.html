@@ -21,11 +21,16 @@
 <main class="desk" id="cv">
   <div class="bar">
     <select id="which" aria-label="Which CV"></select>
-    <button id="undo" class="quiet">Undo</button>
+    <button id="undo" class="icon" title="Undo the last change" aria-label="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5L4 9l4 4M4 9h10a5.5 5.5 0 0 1 0 11H9"/></svg></button>
     <span class="space"></span>
-    <button id="word" class="quiet" title="Save this CV as a Word file, with a simple layout">Word</button>
-    <button id="copy" class="quiet" title="Copy the text without styling, for an application form">Copy as text</button>
-    <a id="pdf" class="button main" href="/cv.pdf" target="_blank">Open PDF</a>
+    <details id="download" class="menu">
+      <summary class="button main">Download<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></summary>
+      <div>
+        <a id="pdf" href="/cv.pdf" target="_blank">PDF<small>The version to send. It opens in a new window.</small></a>
+        <button id="word">Word file<small>A simple layout that others can change.</small></button>
+        <button id="copy">Copy the text<small>To paste in an application form.</small></button>
+      </div>
+    </details>
   </div>
   <div id="pages"></div>
 </main>
@@ -42,7 +47,7 @@
   <section id="interview"></section>
 </aside>
 
-<main class="screen" id="vacancies">
+<main class="screen wide" id="vacancies">
   <div class="head"><h1>Vacancies</h1><button id="new-vacancy" class="main">New vacancy</button></div>
   <form id="vacancy" class="card" hidden>
     <div class="fields">
@@ -82,13 +87,13 @@
 
 <main class="screen" id="settings">
   <h1>Settings</h1>
-  <h2>API keys</h2>
+  <h2>AI companies</h2>
   <p class="hint">Keys stay on this computer, in the file <code>.env</code>. The company behind a model reads your cards, your CV
     and the vacancy, but never your private cards, your photo, or the name and contact details at the top of your CV.</p>
-  <div id="keys"></div>
+  <div id="keys" class="lines"></div>
   <h2>Which model does what</h2>
   <p class="hint">A second model often notices what the writer missed, so it helps to let another one review.</p>
-  <div id="jobs"></div>
+  <div id="jobs" class="lines"></div>
   <h2>Monthly limit</h2>
   <div id="limit"></div>
   <h2>Backup</h2>

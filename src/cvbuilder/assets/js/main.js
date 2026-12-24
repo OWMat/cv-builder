@@ -17,16 +17,21 @@ for (const name of ["improve", "design", "letter", "interview"]) $(`tab-${name}`
 };
 
 $("word").onclick = () => run(() => download("/cv.docx"));
+/** The menu closes after a choice, and when you click somewhere else. */
+document.addEventListener("click", event => {
+  const menu = $("download");
+  if (menu.open && !event.target.closest("#download > summary")) menu.open = false;
+});
 $("undo").onclick = () => change("/api/undo", {});
 $("copy").onclick = () => run(async () => {
   const text = await (await fetch("/cv.txt")).text();
   await navigator.clipboard.writeText(text);
-  $("copy").textContent = "Copied";
-  setTimeout(() => { $("copy").textContent = "Copy as text"; }, 2000);
+  app.message = "The text of your CV is copied.";
 });
 
 document.addEventListener("keydown", event => {
   const isTyping = event.target.matches("input, textarea, select");
+  if (event.key === "Escape" && $("download").open) { $("download").open = false; return; }
   if (event.key === "Escape" && !isTyping && document.body.dataset.view === "cv" && app.selected) select(null);
   if (event.key === "z" && (event.ctrlKey || event.metaKey) && !isTyping && app.cv?.canUndo) $("undo").click();
 });

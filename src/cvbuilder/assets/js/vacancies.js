@@ -1,6 +1,6 @@
 // The list of vacancies: how far each application is.
 
-import { $, app, button, call, change, el, hint, onShow, redraw, run, view } from "./core.js";
+import { $, app, call, change, el, group, hint, iconButton, matchBar, onShow, redraw, run, view } from "./core.js";
 
 const open = async vacancy => {
   app.selected = null;
@@ -8,25 +8,49 @@ const open = async vacancy => {
   if (!app.message) view("cv");
 };
 
-function vacancyRow({ id, title, status, added, matches, letter }) {
+const move = (vacancy, status) => change("/api/vacancy/status", { vacancy, status });
+
+function vacancyCard({ id, title, status, added, matches, letter }) {
   const choice = el("select", { ariaLabel: `Status of ${title}`, data: { key: `status:${id}` } },
     Object.entries(app.cv.statuses).map(([value, textContent]) => el("option", { value, textContent })));
   choice.value = status;
-  choice.onchange = () => change("/api/vacancy/status", { vacancy: id, status: choice.value });
-  const counted = Object.entries(matches).filter(([, count]) => count).map(([name, count]) => `${count} ${name}`);
+  choice.onchange = () => move(id, choice.value);
   const waiting = app.cv.versions.waiting.find(other => other.id === id)?.count;
-  const facts = [added && new Date(added).toLocaleDateString(undefined, { day: "numeric", month: "long" }),
-    counted.join(", ") || "not compared yet", letter && "with a letter",
-    waiting && `${waiting} ${waiting === 1 ? "line" : "lines"} changed in your general CV`].filter(Boolean);
-  return el("div", { className: `vacancy ${status}` },
-    el("button", { type: "button", className: "title", onclick: () => open(id) }, el("strong", { textContent: title }), el("small", { textContent: facts.join(" · ") })),
-    choice, button("Remove", () => change("/api/vacancy/delete", { vacancy: id }), "quiet danger"));
+  const facts = [added && `Added ${new Date(added).toLocaleDateString(undefined, { day: "numeric", month: "short" })}`, letter && "with a letter"];
+  const card = el("article", { className: "vacancy", draggable: true },
+    el("button", { type: "button", className: "title", onclick: () => open(id) }, el("strong", { textContent: title }),
+      el("small", { textContent: facts.filter(Boolean).join(", ") })),
+    matchBar(matches) ?? el("small", { textContent: "Not compared yet" }),
+    waiting ? el("small", { className: "note", textContent: `${waiting} ${waiting === 1 ? "line" : "lines"} changed in your general CV` }) : null,
+    el("div", { className: "foot" }, choice, iconButton("remove", `Remove ${title}`, () => change("/api/vacancy/delete", { vacancy: id }), "danger")));
+  card.ondragstart = event => event.dataTransfer.setData("text/plain", id);
+  return card;
+}
+
+/** One status, with its vacancies. You can drag a vacancy to another column. */
+function column(status, name) {
+  const some = app.cv.vacancies.filter(vacancy => vacancy.status === status);
+  const node = el("section", { className: "column", ariaLabel: name },
+    el("h2", {}, name, some.length ? el("span", { className: "number", textContent: some.length }) : null), some.map(vacancyCard));
+  node.ondragover = event => { event.preventDefault(); node.classList.add("over"); };
+  node.ondragleave = event => { if (!node.contains(event.relatedTarget)) node.classList.remove("over"); };
+  node.ondrop = event => {
+    event.preventDefault();
+    node.classList.remove("over");
+    const id = event.dataTransfer.getData("text/plain");
+    if (app.cv.vacancies.some(vacancy => vacancy.id === id && vacancy.status !== status)) move(id, status);
+  };
+  return node;
 }
 
 onShow(() => {
-  redraw($("vacancy-list"), app.cv.vacancies.map(vacancyRow),
-    app.cv.vacancies.length ? hint("Removed vacancies go to the folder personal/vacancies/deleted.")
-      : el("p", { textContent: "Paste a vacancy to get a CV of its own for that job. The AI compares the two, and can write a letter with it." }));
+  const { closed, ...going } = app.cv.statuses;
+  const done = app.cv.vacancies.filter(({ status }) => status === "closed");
+  redraw($("vacancy-list"), app.cv.vacancies.length ? [
+    el("div", { className: "board" }, Object.entries(going).map(([status, name]) => column(status, name))),
+    done.length ? group("closed", closed, done.length, el("div", { className: "board" }, done.map(vacancyCard))) : null,
+    hint("Drag a vacancy to another column, or choose its status on the card. Removed vacancies go to the folder personal/vacancies/deleted.")]
+    : el("p", { textContent: "Paste a vacancy to get a CV of its own for that job. The AI compares the two, and can write a letter with it." }));
   if (!app.cv.vacancies.length) $("vacancy").hidden = false;
   $("no-vacancy").hidden = !app.cv.vacancies.length;
   const { exists, original, language } = app.cv.versions.translation;

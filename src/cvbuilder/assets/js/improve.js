@@ -1,12 +1,12 @@
 // The panel next to the CV: what to improve, or the line that is open.
 
-import { $, app, busy, button, call, change, compare, drafts, editing, el, field, focusOn, guessed, highlight, hint, onShow, plain,
-  redraw, row, run, show } from "./core.js";
+import { $, app, busy, button, call, change, compare, drafts, editing, el, field, focusOn, group, guessed, highlight, hint, iconButton, matchBar,
+  onShow, openGroup, plain, redraw, row, run, show } from "./core.js";
 import { isUnsaved, openLine, select } from "./page.js";
 import { sort } from "./career.js";
 import { versionsView } from "./versions.js";
 
-const KINDS = { name: "Your name", section: "Section", entry: "Employer, school or project", role: "Role", bullet: "Bullet", text: "Text" };
+const KINDS = { name: "Your name", section: "Section", entry: "Employer, school or project", role: "Role", bullet: "Bullet point", text: "Text" };
 const isHeading = line => ["section", "entry", "role", "name"].includes(line.kind);
 const hasTip = line => line.tip && !line.contact;
 const canAsk = line => !line.contact && !isHeading(line);
@@ -34,10 +34,9 @@ function editor(line) {
     if (!text) app.selected = null;  // the line is gone, and the next one should not open
     change("/api/change", { start: line.start, old: line.text, new: text });
   };
-  const marks = el("div", { className: "marks" },
-    button("B", () => wrap(box, "**"), "quiet", { title: "Bold", style: "font-weight: 700" }),
-    button("I", () => wrap(box, "*"), "quiet", { title: "Italic", style: "font-style: italic" }),
-    button("Link", () => wrap(box, "[", "](https://)"), "quiet"));
+  const marks = [button("B", () => wrap(box, "**"), "icon", { title: "Bold", ariaLabel: "Bold", style: "font-weight: 700" }),
+    button("I", () => wrap(box, "*"), "icon", { title: "Italic", ariaLabel: "Italic", style: "font-style: italic" }),
+    iconButton("link", "Link", () => wrap(box, "[", "](https://)"))];
   const buttons = el("div", { className: "row", hidden: !isUnsaved(line) }, button("Save", save, "main"),
     button("Cancel", () => { forget(); show(); }, "quiet"));
   for (const input of [box, side].filter(Boolean)) {
@@ -47,7 +46,7 @@ function editor(line) {
       if (event.key === "Escape") { forget(); select(null); }
     };
   }
-  return el("div", { className: "editor" }, box, side, marks, buttons);
+  return el("div", { className: "editor" }, toolbar(line, marks), box, side, buttons);
 }
 
 function adder(line) {
@@ -68,13 +67,15 @@ function adder(line) {
     row(button("Add", save, "main"), kind, button("Cancel", () => { close(); show(); }, "quiet")));
 }
 
-function tools(line) {
+/** Everything you can do with a line, in one row above its text. */
+function toolbar(line, marks) {
   const place = { start: line.start, old: line.text };
   const add = () => { editing.add(`add:${line.text}`); show(); focusOn(`add:${line.text}`); };
   const remove = () => { app.selected = null; change("/api/change", { ...place, new: "" }); };
-  return el("div", { className: "row tools" }, button("Move up", () => change("/api/move", { ...place, step: -1 }), "quiet"),
-    button("Move down", () => change("/api/move", { ...place, step: 1 }), "quiet"),
-    button("Add below", add, "quiet"), button("Remove", remove, "quiet danger"));
+  return el("div", { className: "toolbar", role: "toolbar", ariaLabel: "Change this line" }, marks, el("span", { className: "divider" }),
+    iconButton("up", "Move up", () => change("/api/move", { ...place, step: -1 })),
+    iconButton("down", "Move down", () => change("/api/move", { ...place, step: 1 })), el("span", { className: "divider" }),
+    iconButton("add", "Add below", add), el("span", { className: "space" }), iconButton("remove", "Remove", remove, "danger"));
 }
 
 // --- Suggestions ---------------------------------------------------------------------------------
@@ -99,8 +100,8 @@ function options(line) {
   const fresh = others.filter(option => latest && option.round === latest);
   const older = others.filter(option => !fresh.includes(option));
   return [fresh.map(option => optionButton(line, option)),
-    older.length ? el("details", { data: { key: `older:${line.start}` } }, el("summary", { textContent: `Earlier wordings (${older.length})` }),
-      older.map(option => optionButton(line, option))) : null];
+    older.length ? el("div", { className: "groups" }, group("older", "Earlier wordings", older.length,
+      older.map(option => optionButton(line, option)))) : null];
 }
 
 /** Ask for options for one line. An empty request follows the tip. */
@@ -136,14 +137,21 @@ function toCheck(line) {
 /** Things to know about the whole CV, such as a PDF that is still open in another program. */
 const warnings = () => app.cv.warnings.map(text => el("p", { className: "note-box warn", textContent: text }));
 
+/** The job, school or section that a line belongs to. */
+function whereIs(line) {
+  const above = app.cv.lines.slice(0, app.cv.lines.indexOf(line));
+  const heading = isHeading(line) || line.contact ? null : above.findLast(({ kind }) => ["section", "entry", "role"].includes(kind));
+  return heading ? el("small", { textContent: plain(heading.text.split("||")[0]) }) : null;
+}
+
 function lineView(line) {
-  return [warnings(), el("div", { className: "head" }, el("h2", { textContent: line.contact && line.kind !== "name" ? "Contact details" : KINDS[line.kind] }), button("Close", () => select(null), "quiet")),
-    editor(line), toCheck(line),
+  const title = line.contact && line.kind !== "name" ? "Contact details" : KINDS[line.kind];
+  return [warnings(), el("div", { className: "head" }, el("div", {}, el("h2", { textContent: title }), whereIs(line)), iconButton("close", "Close", () => select(null))),
+    editor(line), adder(line), toCheck(line),
     line.tip ? el("p", { className: "note-box", textContent: line.tip }) : null,
     line.tip ? null : line.checks.map(text => el("p", { className: "note-box", textContent: text })),
     line.contact ? hint("The AI never sees your name and contact details.") : null,
-    canAsk(line) ? [asker(line), options(line)] : options(line),
-    tools(line), adder(line)];
+    canAsk(line) ? [asker(line), options(line)] : options(line)];
 }
 
 // --- The whole CV --------------------------------------------------------------------------------
@@ -192,40 +200,50 @@ function idea(addition) {
       button("Skip", () => change("/api/addition/skip", { addition: addition.id }), "quiet")));
 }
 
-function reviewView({ impression, requirements, additions, by }) {
-  const names = { strong: "Strong", partly: "Partly", missing: "Missing" };
-  const tips = app.cv.lines.filter(hasTip), count = tips.filter(canAsk).length, working = busy.has("review");
-  const label = app.cv.vacancy ? "Compare with the vacancy" : "Review my CV";
-  const start = () => run(async () => { app.cv = await call("/api/review", {}); }, "review", "Reading your CV as a recruiter…");
-  return [
-    el("div", { className: "head" }, el("h2", { textContent: app.cv.vacancy ? "How you match" : "Review" }),
-      button(working ? "Reading…" : impression ? "Read it again" : label, start, impression ? "" : "main", { disabled: working || !app.cv.ai })),
-    impression ? el("p", { textContent: impression }) : hint(app.cv.ai
+/** What the last review said, and the button for a new one. */
+function reviewHead({ impression, requirements, by }) {
+  const { vacancy, ai } = app.cv;
+  const working = busy.has("review");
+  const start = () => run(async () => {
+    app.cv = await call("/api/review", {});
+    openGroup("impression");
+  }, "review", "Reading your CV as a recruiter…");
+  const label = vacancy ? "Compare with the vacancy" : "Review my CV";
+  const matches = Object.fromEntries(["strong", "partly", "missing"].map(match => [match, requirements.filter(asked => asked.match === match).length]));
+  return el("div", { className: "review" }, el("h2", { textContent: vacancy ? "How you match" : "Review" }),
+    impression ? matchBar(matches) : hint(ai
       ? "The AI reads your CV as a recruiter who also knows your cards. It says what stands out, what is missing, and which lines you could add."
       : "Add an API key in Settings to use the AI."),
-    impression && by ? hint(`By ${by}`) : null,
-    requirements.length ? el("ul", { className: "asked" }, requirements.map(({ requirement, match, explanation }) => el("li", {},
-      el("span", { className: `match ${match}`, textContent: names[match] }), el("span", {}, requirement, el("small", { textContent: explanation }))))) : null,
-    additions.length ? [el("h3", { textContent: "Lines you could add" }), additions.map(idea)] : null,
-    tips.length ? [el("h3", { textContent: "Lines that can be stronger" }), tips.map(line => lineLink(line, line.tip)),
-      count ? row(button(count === 1 ? "Write options for it" : `Write options for all ${count}`, followTips, "", { disabled: busy.size > 0 || !app.cv.ai })) : null] : null];
+    row(button(working ? "Reading…" : impression ? "Review again" : label, start, impression ? "" : "main", { disabled: working || !ai }),
+      impression && by ? el("small", { textContent: `Last time by ${by}` }) : null));
+}
+
+/** What the review found, as rows that you can open. */
+function found({ impression, requirements, additions }) {
+  const names = { strong: "Strong", partly: "Partly", missing: "Missing" };
+  const tips = app.cv.lines.filter(hasTip), count = tips.filter(canAsk).length;
+  return [impression ? group("impression", "First impression", 0, el("p", { textContent: impression })) : null,
+    requirements.length ? group("asked", "What they ask for", requirements.length, el("ul", { className: "asked" }, requirements.map(({ requirement, match, explanation }) => el("li", {},
+      el("span", { className: `match ${match}`, textContent: names[match] }), el("span", {}, requirement, el("small", { textContent: explanation })))))) : null,
+    additions.length ? group("additions", "Lines you could add", additions.length, additions.map(idea)) : null,
+    tips.length ? group("tips", "Lines that can be stronger", tips.length, tips.map(line => lineLink(line, line.tip)),
+      count ? row(button(count === 1 ? "Write options for it" : `Write options for all ${count}`, followTips, "", { disabled: busy.size > 0 || !app.cv.ai })) : null) : null];
 }
 
 function overview() {
   const { cv } = app;
+  if (cv.isExample) return [warnings(), el("h2", { textContent: "Start with your old CV" }), starter(), hint("Or click a line on the page and type.")];
   const remarks = cv.lines.filter(line => line.checks.length);
   const lost = cv.lines.filter(line => !line.places.length);
-  return [warnings(),
-    lost.length ? [el("h3", { textContent: "Not on the page yet" }), lost.map(line => lineLink(line, KINDS[line.kind]))] : null,
-    cv.isExample ? [el("h2", { textContent: "Start with your old CV" }), starter(),
-      hint("Or click a line on the page and type.")] : hint("Click a line on the page to change it."),
-    cv.isExample ? null : versionsView(),
-    cv.isExample ? null : reviewView(cv.review),
-    remarks.length && !cv.isExample ? el("details", { open: !cv.review.impression, data: { key: "checks" } },
-      el("summary", { textContent: `Quick checks (${remarks.length})` }), remarks.map(line => lineLink(line, line.checks.join(" ")))) : null,
-    cv.vacancyText ? el("details", { data: { key: "vacancy-text" } }, el("summary", { textContent: "Text of the vacancy" }),
-      el("div", { className: "body", textContent: cv.vacancyText })) : null,
-    cv.isExample || cv.open ? null : el("details", { data: { key: "import" } }, el("summary", { textContent: "Start again from an old CV" }), starter())];
+  const { changed, more } = versionsView();
+  return [warnings(), reviewHead(cv.review),
+    el("div", { className: "groups" }, lost.length ? group("lost", "Not on the page yet", lost.length, lost.map(line => lineLink(line, KINDS[line.kind]))) : null,
+      changed, found(cv.review),
+      remarks.length ? group("checks", "Quick checks", remarks.length, remarks.map(line => lineLink(line, line.checks.join(" ")))) : null),
+    hint("Click a line on the page to change it. A coloured line beside the page means that there is something to look at."),
+    el("div", { className: "groups" },
+      cv.vacancyText ? group("vacancy-text", "Text of the vacancy", 0, el("div", { className: "body", textContent: cv.vacancyText })) : null, more,
+      cv.open ? null : group("import", "Start again from an old CV", 0, starter()))];
 }
 
 onShow(() => {
