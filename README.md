@@ -10,8 +10,13 @@ cards to suggest better wording and to point out things you left out. Sometimes 
 guesses, so you can check whether they are true. Nothing changes until you accept it.
 
 You can upload an old CV to start with. You can also paste a vacancy, and then the app makes a copy of your CV for that
-job. The AI compares the copy with the vacancy, and it can write a first version of a cover letter. There are five
-templates, and you can change the colour and add a photo.
+job. The AI compares the copy with the vacancy, and it can write a first version of a cover letter. It can also give you
+the questions that you are likely to get in the interview, and it says which of your cards help you to answer them. If
+you change your general CV later, the app shows which lines you can change in the copies too.
+
+The AI can translate your CV from English to Dutch or the other way around. When you change a line in one language, the
+app shows you which line to change in the other one. There are five templates, and you can change the colour and add a
+photo. You can save your CV as a PDF or as a Word file.
 
 ## How to start the app
 
@@ -30,13 +35,18 @@ company for every question, which usually costs a few cents or less. The app sto
 monthly limit that you set. If you have [Claude Code](https://claude.com/claude-code), the app can use that instead of a
 key. You can still write your CV and save it as a PDF without any AI.
 
-You can add notes from your phone if you start the app with `uv run cv studio --phone` and open the link that it shows.
-Your phone has to be on the same Wi-Fi. The connection is not encrypted, so do not use this on a public network.
+You can also add notes by talking. Your browser turns your speech into text on your own computer if it can do that for
+your language. If it cannot, it sends your voice to the company that makes the browser, and the app tells you that before
+you start.
+
+If you want to add notes from your phone, click on "Use my phone" on the Career page and scan the code. Your phone has to
+be on the same Wi-Fi. The connection is not encrypted, so do not use this on a public network.
 
 ## What happens to your data
 
 The app saves everything about you in the folder `personal/`, and it saves your API keys in the file `.env`. Git ignores
-both of them.
+both of them. This also means that you do not have a copy anywhere else, so it is a good idea to save a backup now and
+then. You can do that on the Settings page.
 
 When you use the AI, your cards, the text of your CV and the vacancy are sent to the company that makes the model. Your
 photo, the cards that you mark as private, and the name and contact details at the top of your CV are not sent. The app

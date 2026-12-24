@@ -9,11 +9,12 @@ friends who clone it.
 - **Private cards, contact details and the photo never go to an AI.** Text from outside, such as an old CV, goes
   through `privacy.without_contact` first. Tests guard this.
 - **The user chooses the model per job** in Settings. Keys are only in `.env`, and the page never gets them back.
-- `personal/`: the CV (`cv.md`), the cards (`knowledge/`), open notes (`inbox/`) and a CV and
-  letter per vacancy (`vacancies/`). Read a file again before
+- `personal/`: the CV (`cv.md`), the cards (`knowledge/`), open notes (`inbox/`), the CV in the other
+  language (`translation/`), and a CV and letter per vacancy (`vacancies/`). Read a file again before
   changing it, since the user edits too.
 - The studio is the place to work on the CV (`uv run cv studio`), not the chat. Keep it calm: the page shows the real
   CV, a line opens in the panel next to it when you click it, and buttons are only in that panel.
+- A CV for a vacancy that was sent never changes by itself, and gets no more proposals from the general CV.
 - A template is one Typst file in `assets/templates/`. Wrap every line in `spot`, so it can be clicked, and change no text:
   recruitment software has to find it in the PDF.
 
