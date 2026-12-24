@@ -36,7 +36,8 @@ def test_closing_the_window_stops_the_studio(
     [(icon, command)] = claims  # what the taskbar shows, and starts when the icon is pinned
     assert icon == desktop.ICON
     assert "chrome" not in command
-    assert command.endswith(f'"{Path.cwd()}"')
+    packages = Path(pytest.__file__).parents[1]  # also when another Python starts the app
+    assert f'"{desktop.START}" "{packages}"' in command
     assert closed == ([True] if stopped else [])
 
 
@@ -74,10 +75,14 @@ def test_a_pinned_icon_finds_its_folder(tmp_path: Path, monkeypatch: pytest.Monk
     folder.mkdir()
     started: list[Path] = []
     monkeypatch.setattr("cvbuilder.cli.app", lambda *_, **__: started.append(Path.cwd()))
-    monkeypatch.setattr("sys.path", ["the folder of start.py", *sys.path])
-    monkeypatch.setattr("sys.argv", ["start.py", str(tmp_path), str(folder)])
-    start.main()
-    assert started == [folder]
+    packages = folder / ".venv" / "Lib" / "site-packages"
+    packages.mkdir(parents=True)
+    for arguments in ([str(packages)], [str(tmp_path), str(folder)]):
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.setattr("sys.path", ["the folder of start.py", *sys.path])
+        monkeypatch.setattr("sys.argv", ["start.py", *arguments])
+        start.main()
+    assert started == [folder, folder]
 
 
 def test_only_the_new_window_is_claimed(monkeypatch: pytest.MonkeyPatch) -> None:

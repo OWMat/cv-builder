@@ -22,6 +22,7 @@ COMMAND, ICON, NAME, ID = 2, 3, 4, 5  # what a pinned icon starts, shows and is 
 RELEASE, SET_VALUE, COMMIT = 2, 6, 7  # places in the list of functions of a property store
 TEXT = 31  # the type number of a piece of text
 READ_WRITE = 2
+MAX_TEXT = 260  # characters in a property of a window
 
 
 class _Guid(ctypes.Structure):
@@ -98,8 +99,13 @@ def _claim_window(window: int, icon: Path, command: str) -> None:
     ctypes.oledll.shell32.SHGetPropertyStoreForWindow(
         c_void_p(window), byref(_guid(PROPERTY_STORE)), byref(store)
     )
+    properties = {ICON: f"{icon},0", ID: APP_ID}
+    if len(command) < MAX_TEXT:
+        properties = {COMMAND: command, NAME: TITLE} | properties
+    else:
+        print("The folder has a long path, so pin the icon from the Start menu, not the window.")
     # The id comes last: that is when the taskbar looks at the window again.
-    _write(store, {COMMAND: command, NAME: TITLE, ICON: f"{icon},0", ID: APP_ID})
+    _write(store, properties)
 
 
 def claim_shortcut(path: Path) -> None:

@@ -4,13 +4,14 @@ import os
 import shutil
 import subprocess
 import sys
-import sysconfig
 import time
 import webbrowser
 from collections.abc import Callable
+from importlib.metadata import distribution
 from pathlib import Path
 
 from cvbuilder import taskbar
+from cvbuilder.start import project_of
 
 ICON = Path(__file__).parent / "assets" / "icon.ico"
 START = Path(__file__).with_name("start.py")
@@ -46,7 +47,12 @@ def find_browser() -> str | None:
 def _start_command(folder: Path) -> tuple[str, str]:
     """The program and its arguments that open the studio in a folder, without a terminal."""
     program = Path(sys.base_prefix) / "pythonw.exe"
-    return str(program), f'"{START}" "{sysconfig.get_path("purelib")}" "{folder}"'
+    # Not from `sysconfig`: the desktop icon runs another Python than the one in `.venv`.
+    packages = Path(distribution("cvbuilder").locate_file("")).resolve()
+    arguments = f'"{START}" "{packages}"'
+    if folder != project_of(packages):  # Windows does not accept a long command for a window
+        arguments += f' "{folder}"'
+    return str(program), arguments
 
 
 def show_window(url: str, when_closed: Callable[[], None] = lambda: None) -> None:
