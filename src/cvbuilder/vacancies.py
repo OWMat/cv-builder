@@ -7,6 +7,7 @@ from typing import Any
 
 from cvbuilder.design import design_path
 from cvbuilder.knowledge import CARD_ID, slug
+from cvbuilder.lines import read
 
 FILE = "vacancy.md"
 INFO = "info.json"
@@ -37,8 +38,11 @@ class Vacancies:
         found.sort(key=lambda vacancy: vacancy["title"].lower())
         return sorted(found, key=lambda vacancy: vacancy["added"], reverse=True)
 
-    def add(self, title: str, text: str, general_cv: Path) -> str:
-        """Save a vacancy, with a copy of the general CV and its design to start from."""
+    def add(self, title: str, text: str, source: Path, came_from: str = "") -> str:
+        """Save a vacancy, with a copy of a CV and its design to start from.
+
+        The text it starts with is remembered, so lines that are new in the source can be offered.
+        """
         title = " ".join(title.split())
         if not title or not text.strip():
             raise ValueError("a vacancy needs a title and its text")
@@ -49,12 +53,19 @@ class Vacancies:
         folder = self.folder / name
         folder.mkdir(parents=True)
         _write(folder / FILE, f"# {title}\n\n{text.strip()}\n")
-        _write(folder / "cv.md", general_cv.read_text(encoding="utf-8"))
-        design = design_path(general_cv)
+        markdown = source.read_text(encoding="utf-8")
+        _write(folder / "cv.md", markdown)
+        design = design_path(source)
         if design.exists():
             _write(design_path(folder / "cv.md"), design.read_text(encoding="utf-8"))
-        self._save_info(folder, {"status": "writing", "added": date.today().isoformat()})
+        start = [line.text for line in read(markdown)]
+        info = {"status": "writing", "added": date.today().isoformat(), "from": came_from}
+        self._save_info(folder, info | {"start": start})
         return name
+
+    def info(self, name: str) -> dict[str, Any]:
+        """What is known about a vacancy: its status, and the CV that it started from."""
+        return _read_json(self.cv_path(name).parent / INFO)
 
     def set_status(self, name: str, status: str) -> None:
         """Remember how far an application is."""
@@ -98,7 +109,7 @@ class Vacancies:
 
     @staticmethod
     def _save_info(folder: Path, info: dict[str, Any]) -> None:
-        _write(folder / INFO, json.dumps(info, indent=2) + "\n")
+        _write(folder / INFO, json.dumps(info, ensure_ascii=False, indent=2) + "\n")
 
 
 def _write(path: Path, text: str) -> None:

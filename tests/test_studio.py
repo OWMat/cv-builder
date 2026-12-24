@@ -7,8 +7,10 @@ from cvbuilder.assistant import (
     Change,
     Filing,
     Letter,
+    LikelyQuestion,
     OldCV,
     OldLine,
+    Preparation,
     Review,
     Suggestion,
     Suggestions,
@@ -384,6 +386,34 @@ def test_a_letter_you_change_while_the_ai_writes_is_kept(make_studio: Make) -> N
     with pytest.raises(ValueError, match="yours stays"):
         studio.write_letter("")
     assert studio.state()["letter"]["text"] == "Mine\n"
+
+
+# --- The interview --------------------------------------------------------------------------------
+
+
+def test_questions_for_the_interview_point_at_real_cards(make_studio: Make) -> None:
+    about = {"why": "Doubt", "weak_point": True, "guesses": []}
+    answers = [("tide-tracker", "Tell about 40 users"), ("secret", "Be honest"), ("", "Think")]
+    ai = FakeClaude(
+        Preparation(
+            questions=[
+                LikelyQuestion(question="Why?", card=card, answer=answer, **about)
+                for card, answer in answers
+            ]
+        )
+    )
+    studio = make_studio(ai)
+    studio.knowledge.save("Secret", "work", "I was ill", private=True)
+    with pytest.raises(ValueError, match="open a vacancy"):
+        studio.prepare()
+    studio.add_vacancy("AI Engineer", "We want Rust")
+    studio.prepare()
+    found = studio.state()["preparation"]["questions"]
+    assert [question["card"] for question in found] == ["tide-tracker", "", ""]
+    assert found[0]["guesses"] == ["40"]
+    assert "Rust" in ai.asked[0]
+    assert "I was ill" not in ai.asked[0]
+    assert "Jamie" not in ai.asked[0]
 
 
 # --- An old CV ------------------------------------------------------------------------------------

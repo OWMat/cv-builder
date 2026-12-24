@@ -66,9 +66,9 @@ body[data-view=career] { grid-template-columns: 84px minmax(0, 1fr) minmax(0, 1f
 /* The panel. */
 .tabs { position: sticky; top: 0; z-index: 2; display: flex; gap: 20px; margin: 0 -22px 18px; padding: 8px 22px 0; background: var(--panel); border-bottom: 1px solid var(--line); }
 .tabs button { padding: 10px 1px 9px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; font-size: 16px; color: var(--soft); }
-body[data-tab=improve] #tab-improve, body[data-tab=design] #tab-design, body[data-tab=letter] #tab-letter { color: var(--ink); font-weight: 600; border-color: var(--accent); }
+body[data-tab=improve] #tab-improve, body[data-tab=design] #tab-design, body[data-tab=letter] #tab-letter, body[data-tab=interview] #tab-interview { color: var(--ink); font-weight: 600; border-color: var(--accent); }
 #side > section { display: none; }
-body[data-tab=improve] #improve, body[data-tab=design] #design, body[data-tab=letter] #letter { display: block; }
+body[data-tab=improve] #improve, body[data-tab=design] #design, body[data-tab=letter] #letter, body[data-tab=interview] #interview { display: block; }
 
 a:not(.button) { color: var(--accent); }
 h1 { font-size: 28px; line-height: 1.2; margin: 0; }
@@ -79,6 +79,7 @@ p { margin: 0 0 10px; }
 small { display: block; margin-top: 4px; font-size: 14px; line-height: 1.35; color: var(--soft); }
 .head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px; }
 .head h2 { margin: 0; }
+.panel section > * + .head { margin-top: 28px; }
 .hint { font-size: 14px; color: var(--soft); margin: 8px 0; }
 .hint:empty { display: none; }
 
@@ -150,6 +151,18 @@ details > .body { margin-top: 8px; }
 .swatch { width: 32px; height: 32px; padding: 0; border-radius: 50%; border: 2px solid var(--panel); box-shadow: 0 0 0 1px var(--line); }
 .swatch[aria-pressed=true] { box-shadow: 0 0 0 2px var(--ink); }
 .colors input { width: 46px; height: 32px; padding: 3px; }
+.phone { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start; }
+.phone > div { flex: 1; min-width: 220px; }
+.phone img { width: 190px; border-radius: 7px; }
+.phone small { overflow-wrap: anywhere; }
+#talk { display: contents; }
+.talk { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.talk select { width: auto; border-color: transparent; background: none; color: var(--soft); padding-inline: 2px; }
+.talk .note-box { flex-basis: 100%; margin: 4px 0; }
+.talk.asking { display: contents; }
+.talk.asking .note-box { order: 1; }
+button.listening { border-color: var(--cut); color: var(--cut); }
+label.check select { width: auto; }
 .photo { width: 64px; height: 64px; border-radius: 9px; object-fit: cover; }
 dialog { width: 380px; border: 1px solid var(--line); border-radius: 12px; padding: 20px; background: var(--panel); color: var(--ink); box-shadow: var(--shadow); }
 dialog::backdrop { background: #0f1d1bb0; }
@@ -171,7 +184,7 @@ dialog input[type=range] { flex: 1; padding: 0; }
 .item > summary { color: var(--ink); font-size: 16.5px; padding: 9px 0; font-weight: 400; }
 .item[open] > summary { font-weight: 600; }
 .item > .body { margin: 0; }
-.badge { display: inline; font-size: 14px; font-weight: 400; color: var(--soft); margin-left: 8px; }
+.badge { display: inline; font-size: 14px; font-weight: 400; color: var(--soft); margin-left: 8px; white-space: nowrap; }
 .change { border-top: 1px solid var(--line); margin-top: 13px; padding-top: 13px; }
 .job { display: grid; grid-template-columns: 1fr 300px; gap: 16px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); }
 .job p { margin: 0; }

@@ -1,8 +1,8 @@
 """The web server of the studio, which only this computer can reach."""
 
 import mimetypes
-from pathlib import Path
 from typing import Annotated, Any
+from urllib.parse import quote
 
 from fastapi import Body, FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
@@ -10,12 +10,15 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
+from cvbuilder import backup
+from cvbuilder.phone import PhonePage
+from cvbuilder.serving import ASSETS, read_upload
 from cvbuilder.studio import Studio
 
 # Some Windows computers call this plain text, and then the browser refuses to run the scripts.
 mimetypes.add_type("text/javascript", ".js")
-ASSETS = Path(__file__).parent / "assets"
-MAX_UPLOAD = 20_000_000  # bytes
+MAX_BACKUP = 200_000_000  # bytes
+WORD = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 Text = Annotated[str, Body()]
 Number = Annotated[int, Body()]
 
@@ -29,20 +32,11 @@ class DesignChoices(BaseModel):
     photo: bool | None = None
 
 
-async def read_upload(request: Request) -> bytes:
-    """The content of an uploaded file, up to a sensible size."""
-    content = b""
-    async for part in request.stream():
-        content += part
-        if len(content) > MAX_UPLOAD:
-            raise ValueError("this file is larger than 20 MB")
-    return content
-
-
 def create_app(studio: Studio, port: int) -> FastAPI:
     """The app for one studio."""
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.mount("/assets", StaticFiles(directory=ASSETS))
+    phone = app.state.phone = PhonePage(studio, studio.personal, port + 1)
 
     @app.middleware("http")
     async def only_this_page(request: Request, call_next: Any) -> Response:
@@ -81,6 +75,12 @@ def create_app(studio: Studio, port: int) -> FastAPI:
     @app.get("/cv.txt")
     def plain_text() -> PlainTextResponse:
         return PlainTextResponse(studio.plain_text())
+
+    @app.get("/cv.docx")
+    def word() -> Response:
+        name = f"{studio.owner() or 'My'} - CV.docx"
+        headers = {"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"}
+        return Response(studio.word(), media_type=WORD, headers=headers)
 
     @app.get("/letter.pdf")
     def letter_pdf() -> Response:
@@ -180,6 +180,70 @@ def create_app(studio: Studio, port: int) -> FastAPI:
         studio.save_letter(text)
         return studio.state()
 
+    @app.post("/api/interview/prepare")
+    def prepare() -> dict[str, Any]:
+        studio.prepare()
+        return studio.state()
+
+    @app.post("/api/update/use")
+    def use_update(update: Annotated[str, Body(embed=True)]) -> dict[str, Any]:
+        studio.versions.use_update(update)
+        return studio.state()
+
+    @app.post("/api/update/use-all")
+    def use_all_updates() -> dict[str, Any]:
+        studio.versions.use_all_updates()
+        return studio.state()
+
+    @app.post("/api/update/skip")
+    def skip_update(update: Annotated[str, Body(embed=True)]) -> dict[str, Any]:
+        studio.versions.skip_update(update)
+        return studio.state()
+
+    @app.post("/api/translate")
+    def translate() -> dict[str, Any]:
+        studio.versions.translate()
+        return studio.state()
+
+    @app.post("/api/translate/changes")
+    def translate_changes() -> dict[str, Any]:
+        studio.versions.translate_changes()
+        return studio.state()
+
+    @app.post("/api/difference/use")
+    def use_difference(difference: Annotated[str, Body(embed=True)]) -> dict[str, Any]:
+        studio.versions.use_difference(difference)
+        return studio.state()
+
+    @app.post("/api/difference/keep")
+    def keep_difference(difference: Annotated[str, Body(embed=True)]) -> dict[str, Any]:
+        studio.versions.keep_difference(difference)
+        return studio.state()
+
+    @app.post("/api/phone")
+    def turn_phone(on: Annotated[bool, Body(embed=True)]) -> dict[str, Any]:
+        if on:
+            phone.start()
+        else:
+            phone.stop()
+        return studio.state()
+
+    @app.get("/phone.svg")
+    def qr_code() -> Response:
+        return Response(phone.qr_code(), media_type="image/svg+xml")
+
+    @app.post("/api/backup")
+    def make_backup() -> Response:
+        content = studio.back_up()
+        headers = {"X-File-Name": backup.file_name()}
+        return Response(content, media_type="application/zip", headers=headers)
+
+    @app.post("/api/backup/restore")
+    async def restore_backup(request: Request) -> dict[str, Any]:
+        content = await read_upload(request, MAX_BACKUP)
+        await run_in_threadpool(studio.restore, content)
+        return studio.state()
+
     @app.post("/api/import")
     async def import_cv(request: Request, file: str, name: str) -> dict[str, Any]:
         content = await read_upload(request)
@@ -192,8 +256,8 @@ def create_app(studio: Studio, port: int) -> FastAPI:
         return studio.state()
 
     @app.post("/api/vacancy")
-    def add_vacancy(title: Text, text: Text) -> dict[str, Any]:
-        studio.add_vacancy(title, text)
+    def add_vacancy(title: Text, text: Text, version: Text = "") -> dict[str, Any]:
+        studio.add_vacancy(title, text, version)
         return studio.state()
 
     @app.post("/api/vacancy/status")

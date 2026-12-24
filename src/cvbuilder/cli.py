@@ -13,7 +13,7 @@ import uvicorn
 from cvbuilder import desktop, privacy
 from cvbuilder.ai import JOBS
 from cvbuilder.build import build as build_cv
-from cvbuilder.phone import create_phone_app, local_address, phone_key
+from cvbuilder.phone import PhonePage
 from cvbuilder.settings import load_env
 from cvbuilder.studio import EXAMPLE, Studio
 from cvbuilder.web import create_app
@@ -55,11 +55,10 @@ def studio(
     models = {model.label for job in JOBS if (model := current.ai.model(job))}
     typer.echo(f"AI: {', '.join(sorted(models)) or 'off, add an API key in Settings'}")
     typer.echo("Close the window or press Ctrl+C to stop." if browser else f"Studio: {url}")
+    page = create_app(current, port)
     if phone:
-        _open_for_phone(current, port + 1)
-    config = uvicorn.Config(
-        create_app(current, port), host="127.0.0.1", port=port, log_level="warning"
-    )
+        _open_for_phone(page.state.phone)
+    config = uvicorn.Config(page, host="127.0.0.1", port=port, log_level="warning")
     server = uvicorn.Server(config)
     if browser:
         stop = partial(setattr, server, "should_exit", True)
@@ -86,18 +85,13 @@ def shortcut() -> None:
     typer.echo("\n".join(f"Made {path}" for path in paths))
 
 
-def _open_for_phone(current: Studio, port: int) -> None:
-    """Serve the phone page next to the studio."""
-    key = phone_key(PERSONAL)
+def _open_for_phone(page: PhonePage) -> None:
+    """Turn on the page for the phone, next to the studio."""
     try:
-        current.phone_link = f"http://{local_address()}:{port}/?key={key}"
+        page.start()
     except ValueError as error:
         raise _fail(str(error)) from error
-    typer.echo(f"Phone: {current.phone_link} (on the same Wi-Fi)")
-    config = uvicorn.Config(
-        create_phone_app(current, key), host="0.0.0.0", port=port, log_level="warning"
-    )
-    threading.Thread(target=uvicorn.Server(config).run, daemon=True).start()
+    typer.echo(f"Phone: {page.studio.phone_link} (on the same Wi-Fi)")
 
 
 @app.command()

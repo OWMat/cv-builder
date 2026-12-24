@@ -1,9 +1,11 @@
+import socket
+import urllib.request
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
-from cvbuilder.phone import create_phone_app, phone_key
+from cvbuilder.phone import PhonePage, create_phone_app, phone_key
 from cvbuilder.studio import Studio
 from cvbuilder.web import create_app
 from tests.conftest import BULLET, line
@@ -90,6 +92,51 @@ def test_the_phone_can_add_notes_and_nothing_else(studio: Studio, tmp_path: Path
         assert phone.get(path, params={"key": key}).status_code == 404
     assert phone.get("/").status_code == 403
     assert phone.post("/note", params={"key": "wrong"}, content=b"x").status_code == 403
+
+
+def free_port() -> int:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+def test_the_page_for_the_phone_can_be_turned_on_and_off(
+    studio: Studio, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("cvbuilder.phone.local_address", lambda: "127.0.0.1")
+    monkeypatch.setattr("cvbuilder.phone.NETWORK", "127.0.0.1")  # no question from the firewall
+    page = PhonePage(studio, tmp_path, free_port())
+    page.start()
+    page.start()  # a second click does nothing
+    link = studio.state()["phone"]
+    with urllib.request.urlopen(link, timeout=5) as answer:
+        assert b"What did you do?" in answer.read()
+    assert b"<svg" in page.qr_code()
+    with pytest.raises(ValueError, match="another program"):
+        PhonePage(studio, tmp_path, page.port).start()
+    page.stop()
+    assert studio.state()["phone"] == ""
+    with pytest.raises(OSError):
+        urllib.request.urlopen(link, timeout=2)
+
+
+def test_word_backup_and_versions(client: TestClient, studio: Studio) -> None:
+    word = client.get("/cv.docx")
+    assert word.content.startswith(b"PK")
+    assert "Jamie%20de%20Vries%20-%20CV.docx" in word.headers["content-disposition"]
+    saved = client.post("/api/backup")
+    assert saved.headers["x-file-name"].endswith(".zip")
+    assert client.post("/api/backup/restore", content=saved.content).json()["lastBackup"]
+    client.post("/api/vacancy", json={"title": "AI Engineer", "text": "Python"})
+    client.post("/api/open", json={"vacancy": ""})
+    place = {"start": line(studio, BULLET)["start"], "old": BULLET}
+    client.post("/api/change", json=place | {"new": "Forecasts tides"})
+    state = client.post("/api/open", json={"vacancy": "ai-engineer"}).json()
+    [update] = state["versions"]["updates"]
+    used = client.post("/api/update/use", json={"update": update["id"]}).json()
+    assert used["versions"]["updates"] == []
+    assert client.post("/api/translate").status_code == 400  # there is no key
+    assert client.get("/phone.svg").status_code == 400  # it is off
 
 
 def test_a_large_upload_is_refused(client: TestClient) -> None:

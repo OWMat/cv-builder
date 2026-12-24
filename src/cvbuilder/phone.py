@@ -1,20 +1,25 @@
 """A small page for your phone: talk or type, and it lands in the inbox on your computer.
 
-It runs apart from the studio, and only when asked for. A phone on the same Wi-Fi can add notes with
-the secret link, but can't read anything: not the CV, and not the knowledge base.
+It runs apart from the studio, and only after you turn it on. A phone on the same Wi-Fi can add
+notes with the secret link, but can't read anything: not the CV, and not the knowledge base.
 """
 
+import io
 import secrets
 import socket
+import threading
 from pathlib import Path
 
+import segno
+import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 
+from cvbuilder.serving import ASSETS, read_upload
 from cvbuilder.studio import Studio
-from cvbuilder.web import ASSETS, read_upload
 
+NETWORK = "0.0.0.0"  # every device on the network of this computer
 LETTERS = "abcdefghjkmnpqrstuvwxyz23456789"  # without letters that look alike
 
 
@@ -67,3 +72,53 @@ def create_phone_app(studio: Studio, key: str) -> FastAPI:
         return {"saved": True}
 
     return app
+
+
+class PhonePage:
+    """Turns the page for the phone on and off."""
+
+    def __init__(self, studio: Studio, personal: Path, port: int) -> None:
+        self.studio = studio
+        self.personal = personal
+        self.port = port
+        self.server: uvicorn.Server | None = None
+        self.thread: threading.Thread | None = None
+
+    def start(self) -> None:
+        """Make the page available on the home network."""
+        if self.server:
+            return
+        key, address = phone_key(self.personal), local_address()
+        listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            listener.bind((NETWORK, self.port))
+        except OSError as error:
+            listener.close()
+            raise ValueError(
+                f"another program uses port {self.port}, which the phone needs"
+            ) from error
+        self.server = uvicorn.Server(
+            uvicorn.Config(create_phone_app(self.studio, key), log_level="warning")
+        )
+        self.thread = threading.Thread(
+            target=self.server.run, kwargs={"sockets": [listener]}, daemon=True
+        )
+        self.thread.start()
+        self.studio.phone_link = f"http://{address}:{self.port}/?key={key}"
+
+    def stop(self) -> None:
+        """Close the page. The link stays the same for the next time."""
+        if self.server and self.thread:
+            self.server.should_exit = True
+            self.thread.join(timeout=5)
+        self.server = self.thread = None
+        self.studio.phone_link = ""
+
+    def qr_code(self) -> bytes:
+        """The link as a picture that the camera of a phone can read."""
+        if not self.studio.phone_link:
+            raise ValueError("the page for your phone is off")
+        picture = io.BytesIO()
+        code = segno.make(self.studio.phone_link, micro=False)
+        code.save(picture, kind="svg", scale=5, border=4, light="#ffffff")
+        return picture.getvalue()

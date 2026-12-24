@@ -23,6 +23,7 @@
     <select id="which" aria-label="Which CV"></select>
     <button id="undo" class="quiet">Undo</button>
     <span class="space"></span>
+    <button id="word" class="quiet" title="Save this CV as a Word file, with a simple layout">Word</button>
     <button id="copy" class="quiet" title="Copy the text without styling, for an application form">Copy as text</button>
     <a id="pdf" class="button main" href="/cv.pdf" target="_blank">Open PDF</a>
   </div>
@@ -33,10 +34,12 @@
     <button role="tab" id="tab-improve">Improve</button>
     <button role="tab" id="tab-design">Design</button>
     <button role="tab" id="tab-letter">Letter</button>
+    <button role="tab" id="tab-interview">Interview</button>
   </div>
   <section id="improve"></section>
   <section id="design"></section>
   <section id="letter"></section>
+  <section id="interview"></section>
 </aside>
 
 <main class="screen" id="vacancies">
@@ -46,8 +49,9 @@
       <input id="job" placeholder="Job and employer, such as: Data Engineer, Harbour Logistics" aria-label="Job and employer">
       <textarea id="job-text" rows="9" placeholder="Paste the whole vacancy here" aria-label="Text of the vacancy"></textarea>
     </div>
+    <label id="start-from" class="check" hidden>Start from the version in <select id="version" aria-label="Language of the CV"></select></label>
     <div class="row"><button class="main">Make a CV for this job</button><button type="button" id="no-vacancy" class="quiet">Cancel</button></div>
-    <p class="hint">This makes a copy of your general CV. Changes to the copy leave the general one alone.</p>
+    <p class="hint">This makes a copy of your general CV. When you improve your general CV later, the app shows which lines you can take over.</p>
   </form>
   <div id="vacancy-list"></div>
 </main>
@@ -55,13 +59,15 @@
 <main class="desk" id="tell">
   <form id="composer">
     <label for="thought">What did you do lately?</label>
-    <textarea id="thought" rows="6" placeholder="Write it down the way you would tell a friend. The AI sorts it into cards, and you approve every change."></textarea>
+    <textarea id="thought" data-key="thought" rows="6" placeholder="Write it down the way you would tell a friend. The AI sorts it into cards, and you approve every change."></textarea>
     <div class="row">
       <button class="main">Save</button>
+      <span id="talk"></span>
       <button type="button" id="ask-me">Ask me questions</button>
       <label class="button">Add a file<input id="file" type="file" accept=".pdf,.docx,.txt,.md" hidden></label>
+      <button type="button" id="to-phone">Use my phone</button>
     </div>
-    <p id="phone" class="hint"></p>
+    <div id="phone"></div>
   </form>
   <section id="questions"></section>
   <section id="notes"></section>
@@ -85,6 +91,8 @@
   <div id="jobs"></div>
   <h2>Monthly limit</h2>
   <div id="limit"></div>
+  <h2>Backup</h2>
+  <div id="backup"></div>
 </main>
 
 <div id="status" role="status"></div>

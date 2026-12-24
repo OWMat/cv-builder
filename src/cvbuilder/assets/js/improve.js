@@ -4,6 +4,7 @@ import { $, app, busy, button, call, change, compare, drafts, editing, el, field
   redraw, row, run, show } from "./core.js";
 import { isUnsaved, openLine, select } from "./page.js";
 import { sort } from "./career.js";
+import { versionsView } from "./versions.js";
 
 const KINDS = { name: "Your name", section: "Section", entry: "Employer, school or project", role: "Role", bullet: "Bullet", text: "Text" };
 const isHeading = line => ["section", "entry", "role", "name"].includes(line.kind);
@@ -218,12 +219,13 @@ function overview() {
     lost.length ? [el("h3", { textContent: "Not on the page yet" }), lost.map(line => lineLink(line, KINDS[line.kind]))] : null,
     cv.isExample ? [el("h2", { textContent: "Start with your old CV" }), starter(),
       hint("Or click a line on the page and type.")] : hint("Click a line on the page to change it."),
+    cv.isExample ? null : versionsView(),
     cv.isExample ? null : reviewView(cv.review),
     remarks.length && !cv.isExample ? el("details", { open: !cv.review.impression, data: { key: "checks" } },
       el("summary", { textContent: `Quick checks (${remarks.length})` }), remarks.map(line => lineLink(line, line.checks.join(" ")))) : null,
     cv.vacancyText ? el("details", { data: { key: "vacancy-text" } }, el("summary", { textContent: "Text of the vacancy" }),
       el("div", { className: "body", textContent: cv.vacancyText })) : null,
-    cv.isExample || cv.vacancy ? null : el("details", { data: { key: "import" } }, el("summary", { textContent: "Start again from an old CV" }), starter())];
+    cv.isExample || cv.open ? null : el("details", { data: { key: "import" } }, el("summary", { textContent: "Start again from an old CV" }), starter())];
 }
 
 onShow(() => {

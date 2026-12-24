@@ -1,6 +1,6 @@
 // Keys, models and the monthly limit.
 
-import { $, app, busy, button, call, drafts, editing, el, field, focusOn, hint, onShow, redraw, run, show } from "./core.js";
+import { $, app, busy, button, call, download, drafts, editing, el, field, focusOn, hint, onShow, redraw, row, run, show } from "./core.js";
 
 /** Change a setting. The other screens show who is writing and what it costs, so they follow. */
 const set = (path, data, key, text) => run(async () => { app.setup = await call(path, data); app.cv = await call("/api/state"); }, key, text);
@@ -39,7 +39,28 @@ function keyCard(provider) {
       id === "google" ? ". Turn on billing there: without it, Google may use your text to improve its products." : ""));
 }
 
+const day = date => new Date(date).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
+
+function backupView() {
+  const file = el("input", { type: "file", accept: ".zip", hidden: true });
+  file.onchange = () => {
+    const [chosen] = file.files;
+    if (chosen) run(async () => {
+      app.cv = await call("/api/backup/restore", chosen, {});
+      app.know = await call("/api/knowledge");
+      app.selected = null;
+      app.message = "The backup has been put back.";
+    }, "restore", "Putting your backup back…");
+  };
+  const save = () => run(async () => { await download("/api/backup", { method: "POST" }); app.cv = await call("/api/state"); }, "backup", "Making your backup…");
+  return [el("p", {}, app.cv.lastBackup ? `You made the last backup on ${day(app.cv.lastBackup)}.` : "You have not made a backup yet."),
+    row(button("Save a backup", save, "main"), button("Put a backup back", () => file.click()), file),
+    hint("The file has everything in it, including your private cards and your photo, so keep it in a place that only you can open. Your API keys are not in it."),
+    hint("If you put a backup back, your files get the text from the backup. The app first saves what you have now in the folder personal/backups.")];
+}
+
 onShow(() => {
+  redraw($("backup"), backupView());
   redraw($("jobs"), app.setup.jobs.map(jobRow));
   redraw($("keys"), app.setup.providers.map(keyCard));
   const { questions, dollars, limit } = app.cv.costs;

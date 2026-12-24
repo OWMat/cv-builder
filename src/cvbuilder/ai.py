@@ -18,8 +18,16 @@ ASK = {
 }
 CHECK = {"claude": claude.check, "openai": others.check_openai, "google": others.check_google}
 JOBS = {
-    "write": ("WRITING_MODEL", "Writes", "New wording for your CV, and cover letters."),
-    "review": ("REVIEWING_MODEL", "Reviews", "Reads your whole CV, or compares it with a vacancy."),
+    "write": (
+        "WRITING_MODEL",
+        "Writes",
+        "New wording for your CV, cover letters and translations.",
+    ),
+    "review": (
+        "REVIEWING_MODEL",
+        "Reviews",
+        "Reads your whole CV, compares it with a vacancy, and prepares you for the interview.",
+    ),
     "file": (
         "FILING_MODEL",
         "Sorts",

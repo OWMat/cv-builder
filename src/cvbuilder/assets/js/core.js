@@ -106,6 +106,17 @@ export async function call(path, data, headers = { "Content-Type": "application/
   return answer;
 }
 
+/** Save a file that the server makes. */
+export async function download(path, options = {}) {
+  const response = await fetch(path, { ...options, headers: { "X-CV-Studio": "1" } });
+  if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error ?? "The file could not be made.");
+  const named = response.headers.get("Content-Disposition")?.split("filename*=UTF-8''")[1];
+  const name = response.headers.get("X-File-Name") ?? decodeURIComponent(named ?? "CV.docx");
+  const link = el("a", { href: URL.createObjectURL(await response.blob()), download: name });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+}
+
 /** Do something and show the result. With a key, it is AI work that may take a while. */
 export async function run(work, key, text) {
   app.message = "";

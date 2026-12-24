@@ -1,6 +1,7 @@
 // What the app knows about a career: cards on the right, and new notes on the left.
 
-import { $, app, busy, button, call, compare, drafts, editing, el, field, focusOn, hint, learn, onShow, redraw, run, show } from "./core.js";
+import { $, app, busy, button, call, change, compare, drafts, editing, el, field, focusOn, hint, learn, onShow, redraw, run, show } from "./core.js";
+import { talkButton } from "./talk.js";
 
 let questions = [];
 
@@ -79,7 +80,7 @@ export async function addNote(send) {
   return Boolean(added);
 }
 
-function answerBox(key, question, source) {
+export function answerBox(key, question, source) {
   const box = field("textarea", key, "", { rows: 2, placeholder: "Your answer", ariaLabel: question });
   const close = () => { drafts.delete(key); questions = questions.filter(other => other.question !== question); show(); };
   const save = async () => {
@@ -87,7 +88,7 @@ function answerBox(key, question, source) {
     if (box.value.trim() && await addNote(() => call("/api/note", { text, source }))) close();
   };
   const asked = questions.some(other => other.question === question);
-  return el("div", {}, box, el("div", { className: "row" }, button("Save answer", save), asked ? button("Not now", close, "quiet") : null));
+  return el("div", {}, box, el("div", { className: "row" }, button("Save answer", save), talkButton(key), asked ? button("Not now", close, "quiet") : null));
 }
 
 function noteCard(note) {
@@ -108,6 +109,14 @@ function noteCard(note) {
       button(note.sorted ? "Done with this note" : "Put away", () => learn("/api/note/finish", { note: note.id }), "quiet")));
 }
 
+function phoneCard(link) {
+  return el("div", { className: "card phone" }, el("img", { src: `/phone.svg?${encodeURIComponent(link)}`, alt: "QR code with the link for your phone" }),
+    el("div", {}, el("p", {}, "Scan this with the camera of your phone. The phone has to be on the same Wi-Fi as this computer."),
+      el("p", {}, el("small", { textContent: link })),
+      hint("The connection is not encrypted, so use it at home and not on a public network. If the page does not open, Windows may be blocking it: allow Python on private networks."),
+      button("Turn off", () => change("/api/phone", { on: false }))));
+}
+
 onShow(() => {
   redraw($("questions"), questions.map(({ question, why }) => el("div", { className: "card" }, el("p", {}, el("strong", { textContent: question })),
     hint(why), answerBox(`question:${question}`, question, "interview"))));
@@ -118,10 +127,13 @@ onShow(() => {
   $("to-sort").textContent = count;
   $("to-sort").title = `${count} to sort`;
   $("ask-me").disabled = !app.cv.ai || busy.has("interview");
-  $("phone").textContent = app.cv.phone ? `On your phone: ${app.cv.phone}` : "To add notes from your phone, start with: uv run cv studio --phone";
+  redraw($("talk"), talkButton("thought"));
+  $("to-phone").hidden = Boolean(app.cv.phone);
+  redraw($("phone"), app.cv.phone ? phoneCard(app.cv.phone) : null);
 });
 
 $("ask-me").onclick = () => run(async () => { ({ questions } = await call("/api/interview", {})); }, "interview", "Thinking of good questions…");
+$("to-phone").onclick = () => change("/api/phone", { on: true });
 $("new-card").onclick = () => { editing.add("card:"); show(); focusOn("card::title"); };
 $("search").oninput = () => showCards();
 $("composer").onsubmit = async event => {

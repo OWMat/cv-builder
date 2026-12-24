@@ -27,7 +27,7 @@ function letterView({ text, guesses }) {
 }
 
 onShow(() => {
-  if (!app.cv.vacancy && document.body.dataset.tab === "letter") document.body.dataset.tab = "improve";
+  if (!app.cv.vacancy && ["letter", "interview"].includes(document.body.dataset.tab)) document.body.dataset.tab = "improve";
   $("tab-letter").hidden = !app.cv.vacancy;
   if (app.cv.vacancy) redraw($("letter"), letterView(app.cv.letter));
 });

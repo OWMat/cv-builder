@@ -67,9 +67,11 @@ onShow(() => {
     });
   }
   drawSpots();
-  $("which").replaceChildren(el("option", { value: "", textContent: "General CV" }),
+  const { translation } = cv.versions;
+  $("which").replaceChildren(el("option", { value: "", textContent: translation.exists ? `General CV (${translation.original})` : "General CV" }),
+    ...(translation.exists ? [el("option", { value: "translation:", textContent: `General CV (${translation.language})` })] : []),
     ...cv.vacancies.map(({ id, title }) => el("option", { value: id, textContent: title })));
-  $("which").value = cv.vacancy;
+  $("which").value = cv.open;
   $("undo").disabled = !cv.canUndo;
   $("pdf").href = isLetter ? "/letter.pdf" : "/cv.pdf";
   $("pdf").textContent = isLetter ? "Open letter" : "Open PDF";

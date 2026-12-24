@@ -1,20 +1,22 @@
 // Starts the page, and keeps it up to date.
 
-import { $, app, busy, call, change, run, show, view } from "./core.js";
+import { $, app, busy, call, change, download, run, show, view } from "./core.js";
 import { select } from "./page.js";
 import "./improve.js";
 import "./design.js";
 import "./letter.js";
+import "./interview.js";
 import "./vacancies.js";
 import "./career.js";
 import "./settings.js";
 
 for (const name of ["cv", "vacancies", "career", "settings"]) $(`to-${name}`).onclick = () => view(name);
-for (const name of ["improve", "design", "letter"]) $(`tab-${name}`).onclick = () => {
+for (const name of ["improve", "design", "letter", "interview"]) $(`tab-${name}`).onclick = () => {
   document.body.dataset.tab = name;
   select(null);
 };
 
+$("word").onclick = () => run(() => download("/cv.docx"));
 $("undo").onclick = () => change("/api/undo", {});
 $("copy").onclick = () => run(async () => {
   const text = await (await fetch("/cv.txt")).text();
