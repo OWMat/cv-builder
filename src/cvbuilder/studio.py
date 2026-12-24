@@ -1,7 +1,10 @@
 """The studio: one CV that is being improved, next to the knowledge base.
 
-The CV stays plain Markdown. Everything around it (options, requests, points to check) lives in
-`<cv>.studio.json`, matched on the text of the line.
+The CV stays plain Markdown. Everything around it lives in files with the same name:
+
+- `<cv>.studio.json`: options, requests and points to check, matched on the text of the line
+- `<cv>.review.json`: the last review
+- `<cv>.design.json`: the look
 """
 
 import json
@@ -13,13 +16,21 @@ from typing import Any
 
 from cvbuilder import assistant, files, lines
 from cvbuilder.ai import AI
-from cvbuilder.build import build
+from cvbuilder.build import PHOTO, build, build_letter, read_photo
+from cvbuilder.career import Career
+from cvbuilder.checks import check
 from cvbuilder.costs import Costs
-from cvbuilder.inbox import Inbox, Note
-from cvbuilder.knowledge import KINDS, KnowledgeBase
-from cvbuilder.vacancies import Vacancies, vacancy_text
+from cvbuilder.design import FONTS, TEMPLATES, load_design, save_design, save_photo
+from cvbuilder.document import name_of, parse, to_text
+from cvbuilder.inbox import Note
+from cvbuilder.old_cv import contact_line, to_markdown
+from cvbuilder.privacy import without_contact
+from cvbuilder.render import Place, Rendered, thumbnail
+from cvbuilder.vacancies import STATUSES, Vacancies, vacancy_text
 
 Entry = dict[str, Any]
+LETTER = "letter.md"
+EXAMPLE = Path(__file__).parent / "assets" / "example.md"  # what a first start shows
 
 
 def _write_json(path: Path, content: object) -> None:
@@ -34,14 +45,20 @@ class Studio:
         self.general_cv = self.cv_path = cv_path
         self.vacancies = Vacancies(personal / "vacancies")
         self.vacancy = ""  # the id of the vacancy that is open, empty for the general CV
-        self.knowledge = KnowledgeBase(personal / "knowledge")
-        self.inbox = Inbox(personal / "inbox")
+        self.photo_path = personal / PHOTO
         self.ai = ai or AI(Costs(personal / "ai-costs.json"))
         self.phone_link: str | None = None
         self.lock = threading.RLock()
-        self.history: list[tuple[str, str, str, str]] = []  # CV before and after, old and new text
+        self.career = Career(personal, self.ai, self.lock)
+        self.knowledge, self.inbox = self.career.knowledge, self.career.inbox
+        # The CV before and after a change, the old and new text of the line, and its tip.
+        self.history: list[tuple[str, str, str, str, str]] = []
+        self.built = ""  # the text of the CV that the pages show
         self.pages: list[bytes] = []
+        self.places: list[tuple[str, list[Place]]] = []  # where each line is on the pages
         self.pdf_path: Path | None = None
+        self.letter: Rendered | None = None
+        self.letter_path: Path | None = None
         self.version = 0
         self.warnings: list[str] = []
         self._rebuild()
@@ -52,18 +69,42 @@ class Studio:
         """Everything the page shows about the CV."""
         with self.lock:
             markdown, entries = self._load()
+            if markdown != self.built:  # changed in another program
+                self._rebuild()
             found = []
             current = lines.read(markdown)
             header = assistant.header_size(current)
+            remarks, places = check(current), list(self.places)
             for number, line in enumerate(current):
                 entry = self._entry(entries, line.text)
-                found.append(asdict(line) | entry | {"contact": number < header})
+                # After a CV that could not be built, the pages can still show an older text.
+                match = next((n for n, (text, _) in enumerate(places) if text == line.text), None)
+                found.append(
+                    asdict(line)
+                    | entry
+                    | {
+                        "contact": number < header,
+                        "checks": remarks.get(number, []),
+                        "places": [] if match is None else places.pop(match)[1],
+                    }
+                )
+            texts = {line.text for line in current}
+            review = self._review()
+            review["additions"] = [a for a in review["additions"] if a["text"] not in texts]
+            design = asdict(load_design(self.cv_path))
             return {
                 "vacancy": self.vacancy,
-                "vacancies": self.vacancies.titles(),
+                "vacancies": self.vacancies.all(),
+                "statuses": STATUSES,
+                "vacancyText": vacancy_text(self.cv_path) if self.vacancy else "",
+                "letter": self._letter(),
                 "lines": found,
                 "warnings": self.warnings,
-                "review": self._review(),
+                "review": review,
+                "design": design | {"hasPhoto": self.photo_path.exists()},
+                "templates": TEMPLATES,
+                "fonts": FONTS,
+                "isExample": markdown == EXAMPLE.read_text(encoding="utf-8"),
                 "pages": len(self.pages),
                 "version": self.version,
                 "canUndo": bool(self.history),
@@ -73,14 +114,32 @@ class Studio:
                 "phone": self.phone_link,
             }
 
+    def owner(self) -> str:
+        """The name at the top of the general CV, which is never sent to an AI."""
+        blocks = parse(self.general_cv.read_text(encoding="utf-8"))
+        return next((block.text for block in blocks if block.kind == "name"), "")
+
+    def plain_text(self) -> str:
+        """The open CV without styling, to paste in an application form."""
+        with self.lock:
+            return to_text(self._load()[0])
+
+    def interview(self) -> list[dict[str, str]]:
+        """Questions that would make the knowledge base richer."""
+        with self.lock:
+            found = lines.read(self._load()[0])
+        return self.career.interview(found)
+
     def change(self, start: int, old: str, new: str, option_id: str = "") -> None:
         """Use another wording: an option, or the user's own. The old one stays as an option."""
         new = lines.one_line(new)
         with self.lock:
             markdown, entries = self._load()
             changed = lines.replace(markdown, start, old, new)
+            tip = ""
             if new and new != old:
                 entry = self._entry(entries, old)
+                tip = entry["tip"]
                 known = {option["text"]: option for option in entry["options"]}
                 if old not in known:
                     entry["options"].append(self._option(old, guesses=entry["unsure"]))
@@ -90,7 +149,7 @@ class Studio:
                     chosen = self._option(new)
                     entry["options"].append(chosen)
                 entry |= {"line": new, "tip": "", "unsure": chosen["guesses"]}
-            self._save(markdown, changed, entries, old, new)
+            self._save(markdown, changed, entries, old, new, tip)
 
     def add(self, start: int, old: str, kind: str, text: str) -> None:
         """Add a line below another one."""
@@ -109,7 +168,7 @@ class Studio:
         with self.lock:
             if not self.history:
                 return
-            before, after, old, new = self.history.pop()
+            before, after, old, new, tip = self.history.pop()
             markdown, entries = self._load()
             if markdown != after:
                 self.history.clear()
@@ -117,7 +176,8 @@ class Studio:
             if new and new != old:
                 entry = self._entry(entries, new)
                 options = {option["text"]: option for option in entry["options"]}
-                entry |= {"line": old, "unsure": options[old]["guesses"] if old in options else []}
+                unsure = options[old]["guesses"] if old in options else []
+                entry |= {"line": old, "tip": tip, "unsure": unsure}
             self._write(before, entries)
             self._rebuild()
 
@@ -143,14 +203,20 @@ class Studio:
             self.cv_path = self.vacancies.cv_path(vacancy) if vacancy else self.general_cv
             self.vacancy = vacancy
             self.history.clear()
-            self.pages, self.pdf_path = [], None
+            self.pages, self.places, self.pdf_path = [], [], None
             self._rebuild()
 
     def add_vacancy(self, title: str, text: str) -> None:
         """Save a vacancy and open the CV for it."""
         with self.lock:
-            cv = self.general_cv.read_text(encoding="utf-8")
-            self.open(self.vacancies.add(title, text, cv))
+            self.open(self.vacancies.add(title, text, self.general_cv))
+
+    def remove_vacancy(self, vacancy: str) -> None:
+        """Put a vacancy away, with its CV and letter."""
+        with self.lock:
+            if vacancy == self.vacancy:
+                self.open("")
+            self.vacancies.remove(vacancy)
 
     # --- AI for the CV ------------------------------------------------------------------------
 
@@ -185,6 +251,7 @@ class Studio:
             known = self._texts(entry)
             added = [
                 self._option(option.text, option.reason, option.guesses, round_id, model.label)
+                | {"angle": option.angle}
                 for option in options
                 if option.text not in known
             ]
@@ -209,84 +276,176 @@ class Studio:
                 if 0 <= tip.line < len(found) and found[tip.line].text in current:
                     entry = self._entry(entries, found[tip.line].text)
                     entry["tip"] = f"{entry['tip']} {tip.tip}".strip()
-            review = result.model_dump(exclude={"tips"}) | {"by": model.label}
+            review = result.model_dump(exclude={"tips", "additions"}) | {"by": model.label}
+            review["additions"] = [
+                {
+                    "id": secrets.token_hex(4),
+                    "text": addition.text,
+                    "reason": addition.reason,
+                    "guesses": addition.guesses,
+                    "below": found[addition.below].text,
+                    "instead": self._text_at(found, addition.instead_of),
+                }
+                for addition in result.additions
+                if addition.text and self._text_at(found, addition.below)
+            ]
             _write_json(self._beside(cv_path, "review"), review)
             _write_json(self._beside(cv_path, "studio"), entries)
 
-    # --- The knowledge base -------------------------------------------------------------------
+    @staticmethod
+    def _text_at(found: list[lines.Line], number: int) -> str:
+        """The text of a line that the AI points at. It cannot point at the contact details."""
+        known = assistant.header_size(found) <= number < len(found)
+        return found[number].text if known else ""
 
-    def knowledge_state(self) -> dict[str, Any]:
-        """The cards and the open notes."""
+    # --- New lines that the review proposes ----------------------------------------------------
+
+    def use_addition(self, addition_id: str) -> None:
+        """Put a proposed line on the CV, below its heading or in the place of a weaker line."""
         with self.lock:
-            notes = [asdict(note) for note in self.inbox.notes()]
-            return {"kinds": KINDS, "cards": self.knowledge.for_page(), "notes": notes}
+            markdown, entries = self._load()
+            addition = self._addition(addition_id)
+            weaker = self._line_now(markdown, entries, addition["instead"])
+            if weaker:
+                self._entry(entries, weaker.text)["options"].append(
+                    self._option(addition["text"], addition["reason"], addition["guesses"])
+                )
+                _write_json(self._beside(self.cv_path, "studio"), entries)
+                self.change(weaker.start, weaker.text, addition["text"])
+                return
+            above = self._line_now(markdown, entries, addition["below"])
+            if above is None:
+                raise ValueError("the line that this one belongs below is gone")
+            kind = "text" if self._is_text_below(markdown, above) else "bullet"
+            self._entry(entries, addition["text"])["unsure"] = list(addition["guesses"])
+            added = lines.insert(markdown, above.start, above.text, kind, addition["text"])
+            self._save(markdown, added, entries)
 
-    def add_file(self, name: str, content: bytes) -> Note:
-        """Put the text of a file in the inbox."""
-        return self.inbox.add(files.read_text(name, content), f"file {name}")
-
-    def sort_note(self, note_id: str) -> None:
-        """Let the AI propose where a note belongs."""
-        self.ai.ready("file")
-        note = self.inbox.get(note_id)
-        filing = assistant.sort_note(self.ai, self.knowledge, note)
+    def skip_addition(self, addition_id: str) -> None:
+        """Leave out a proposed line."""
         with self.lock:
-            note = self.inbox.get(note_id)
-            note.sorted, note.questions = True, filing.questions
-            note.changes = []
-            for change in filing.changes:
-                card = self.knowledge.get(change.card) if change.card else None
-                if card and card.private:
-                    card = None  # the AI cannot know this card, so it cannot change it
-                before = card.body if card else ""
-                known = card.id if card else ""
-                note.changes.append(change.model_dump() | {"card": known, "before": before})
-            self.inbox.save(note)
+            review = self._review()
+            review["additions"].remove(self._addition(addition_id))
+            _write_json(self._beside(self.cv_path, "review"), review)
 
-    def accept(self, note_id: str, position: int, edited: dict[str, Any]) -> None:
-        """Put one proposed change in the knowledge base, as the user left it."""
-        with self.lock:
-            note = self.inbox.get(note_id)
-            change = self._proposal(note, position) | edited
-            card = self.knowledge.get(change["card"]) if change["card"] else None
-            if card and card.body != change["before"]:
-                raise ValueError("this card was changed in the meantime: sort the note again")
-            self.knowledge.save(
-                title=change["title"],
-                kind=change["kind"],
-                body=change["body"],
-                when=change["when"],
-                private=card.private if card else False,
-                card_id=card.id if card else "",
-            )
-            self._drop_proposal(note, position)
+    def _addition(self, addition_id: str) -> dict[str, Any]:
+        found = (a for a in self._review()["additions"] if a["id"] == addition_id)
+        if addition := next(found, None):
+            return addition
+        raise ValueError("this idea is not there any more")
 
-    def skip(self, note_id: str, position: int) -> None:
-        """Leave out one proposed change."""
-        with self.lock:
-            note = self.inbox.get(note_id)
-            self._proposal(note, position)
-            self._drop_proposal(note, position)
-
-    def interview(self) -> list[dict[str, str]]:
-        """Questions that would make the knowledge base richer."""
-        self.ai.ready("file")
-        with self.lock:
-            found = lines.read(self._load()[0])
-        questions = assistant.interview(self.ai, self.knowledge, found)
-        return [question.model_dump() for question in questions]
+    def _line_now(self, markdown: str, entries: list[Entry], text: str) -> lines.Line | None:
+        """A line that may have another wording since the review."""
+        entry = next((e for e in entries if text and text in self._texts(e)), None)
+        texts = [text, entry["line"]] if entry else [text]
+        return next((line for line in lines.read(markdown) if line.text in texts), None)
 
     @staticmethod
-    def _proposal(note: Note, position: int) -> dict[str, Any]:
-        if not 0 <= position < len(note.changes):
-            raise ValueError("this proposal is already done")
-        return note.changes[position]
+    def _is_text_below(markdown: str, above: lines.Line) -> bool:
+        """Whether a section has plain text in it, such as a list of skills."""
+        found = lines.read(markdown)
+        below = found[found.index(above) + 1 :]
+        return above.kind == "text" or (
+            above.kind == "section" and bool(below) and below[0].kind == "text"
+        )
 
-    def _drop_proposal(self, note: Note, position: int) -> None:
-        del note.changes[position]
-        self.inbox.save(note)
-        if not note.changes and not note.questions:
-            self.inbox.finish(note.id)
+    # --- The look -----------------------------------------------------------------------------
+
+    def redesign(self, **choices: Any) -> None:
+        """Choose another template, colour, letters or photo for the open CV."""
+        with self.lock:
+            save_design(self.cv_path, load_design(self.cv_path).change(**choices))
+            self._rebuild()
+
+    def set_photo(self, content: bytes) -> None:
+        """Keep a photo for all CVs, and put it on the open one."""
+        with self.lock:
+            save_photo(self.photo_path, content)
+            self.redesign(photo=True)
+
+    def remove_photo(self) -> None:
+        """Throw the photo away."""
+        with self.lock:
+            self.photo_path.unlink(missing_ok=True)
+            self.redesign(photo=False)
+
+    def thumbnail(self, template: str) -> bytes:
+        """What the open CV looks like in a template."""
+        with self.lock:
+            design = load_design(self.cv_path).change(template=template)
+            blocks = parse(self._load()[0])
+            photo = read_photo(self.photo_path)
+        return thumbnail(blocks, design, photo)
+
+    # --- The letter ---------------------------------------------------------------------------
+
+    def write_letter(self, ask: str) -> None:
+        """Let the AI write a letter for the open vacancy, or change the one that is there."""
+        self.ai.ready("write")
+        with self.lock:
+            cv_path = self.cv_path
+            vacancy = vacancy_text(cv_path)
+            if not vacancy:
+                raise ValueError("open a vacancy first: a letter is always for one job")
+            markdown = self._load()[0]
+            before = self._letter_text(cv_path)
+        name = name_of(parse(markdown))
+        current = without_contact(before, name)
+        found = lines.read(markdown)
+        letter = assistant.write_letter(self.ai, self.knowledge, found, vacancy, current, ask)
+        text = f"{letter.text.replace('[name]', '').strip()}\n\n{name}\n"
+        with self.lock:
+            if self._letter_text(cv_path) != before:
+                raise ValueError("you changed the letter while the AI was writing, so yours stays")
+            _write_json(self._beside(cv_path, "letter"), {"guesses": letter.guesses})
+            self._save_letter(cv_path, text)
+
+    def save_letter(self, text: str) -> None:
+        """Keep the letter as the user wrote it."""
+        with self.lock:
+            if not self.vacancy:
+                raise ValueError("open a vacancy first: a letter is always for one job")
+            self._save_letter(self.cv_path, text)
+
+    def _save_letter(self, cv_path: Path, text: str) -> None:
+        text = text.replace("\r\n", "\n").strip() + "\n"
+        cv_path.with_name(LETTER).write_text(text, encoding="utf-8", newline="\n")
+        if cv_path == self.cv_path:
+            self._rebuild()
+
+    @staticmethod
+    def _letter_text(cv_path: Path) -> str:
+        path = cv_path.with_name(LETTER)
+        return path.read_text(encoding="utf-8") if path.exists() else ""
+
+    def _letter(self) -> dict[str, Any]:
+        """The letter for the page, with the guesses that are still in it."""
+        text = self._letter_text(self.cv_path)
+        saved = self._beside(self.cv_path, "letter")
+        guesses = json.loads(saved.read_text(encoding="utf-8"))["guesses"] if saved.exists() else []
+        pages = len(self.letter.pages) if self.letter else 0
+        return {"text": text, "pages": pages, "guesses": [g for g in guesses if g in text]}
+
+    # --- An old CV ----------------------------------------------------------------------------
+
+    def import_cv(self, name: str, file_name: str, content: bytes) -> Note:
+        """Replace the general CV by an old one. Its text also becomes a note, to fill the cards."""
+        name = lines.one_line(name)
+        if not name:
+            raise ValueError("fill in your name as it is in the file, so it can be taken out")
+        self.ai.ready("file")
+        text = files.read_text(file_name, content)
+        old = assistant.read_old_cv(self.ai, without_contact(text, name))
+        if not old.lines:
+            raise ValueError("no CV was found in this file")
+        with self.lock:
+            if self.vacancy:
+                self.open("")
+            markdown, entries = self._load()
+            backup = self.cv_path.with_name("cv-before-import.md")
+            backup.write_text(markdown, encoding="utf-8", newline="\n")
+            self._save(markdown, to_markdown(name, contact_line(text), old), entries)
+            return self.inbox.add(text, f"file {file_name}")
 
     # --- Files and helpers --------------------------------------------------------------------
 
@@ -298,8 +457,8 @@ class Studio:
     def _review(self) -> dict[str, Any]:
         """The last review of this CV."""
         path = self._beside(self.cv_path, "review")
-        empty = {"impression": "", "requirements": []}
-        return json.loads(path.read_text(encoding="utf-8")) if path.exists() else empty
+        empty = {"impression": "", "requirements": [], "additions": []}
+        return empty | (json.loads(path.read_text(encoding="utf-8")) if path.exists() else {})
 
     def _load(self, cv_path: Path | None = None) -> tuple[str, list[Entry]]:
         """The text and the options of a CV; of the open one if none is given."""
@@ -325,18 +484,33 @@ class Studio:
         _write_json(self._beside(self.cv_path, "studio"), entries)
 
     def _save(
-        self, before: str, after: str, entries: list[Entry], old: str = "", new: str = ""
+        self,
+        before: str,
+        after: str,
+        entries: list[Entry],
+        old: str = "",
+        new: str = "",
+        tip: str = "",
     ) -> None:
         """Write a change to the CV, remember it for undo, and show the result."""
-        self.history.append((before, after, old, new))
+        self.history.append((before, after, old, new, tip))
         self._write(after, entries)
         self._rebuild()
 
     def _rebuild(self) -> None:
         """Make the PDF and the pages. When that fails, the last good pages stay."""
+        self.built = self.cv_path.read_text(encoding="utf-8")
+        self.letter = self.letter_path = None
         try:
-            self.pdf_path, rendered = build(self.cv_path)
+            self.pdf_path, rendered = build(self.cv_path, self.photo_path)
             self.pages, self.warnings = rendered.pages, rendered.warnings
+            self.places = [
+                (line.text, [place for place in rendered.places if place.line == number])
+                for number, line in enumerate(lines.read(self.built))
+            ]
+            if letter := self._letter_text(self.cv_path) if self.vacancy else "":
+                self.letter_path, self.letter = build_letter(self.cv_path, letter)
+                self.warnings = [*self.warnings, *self.letter.warnings]
         except ValueError as error:
             self.warnings = [str(error)]
         self.version += 1

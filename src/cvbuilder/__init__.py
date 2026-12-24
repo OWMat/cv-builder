@@ -1,1 +1,1 @@
-"""cv-builder: an AI CV builder that knows your whole career."""
+"""This app helps you keep track of your work and write your CV."""

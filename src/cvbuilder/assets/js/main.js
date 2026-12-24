@@ -1,0 +1,47 @@
+// Starts the page, and keeps it up to date.
+
+import { $, app, busy, call, change, run, show, view } from "./core.js";
+import { select } from "./page.js";
+import "./improve.js";
+import "./design.js";
+import "./letter.js";
+import "./vacancies.js";
+import "./career.js";
+import "./settings.js";
+
+for (const name of ["cv", "vacancies", "career", "settings"]) $(`to-${name}`).onclick = () => view(name);
+for (const name of ["improve", "design", "letter"]) $(`tab-${name}`).onclick = () => {
+  document.body.dataset.tab = name;
+  select(null);
+};
+
+$("undo").onclick = () => change("/api/undo", {});
+$("copy").onclick = () => run(async () => {
+  const text = await (await fetch("/cv.txt")).text();
+  await navigator.clipboard.writeText(text);
+  $("copy").textContent = "Copied";
+  setTimeout(() => { $("copy").textContent = "Copy as text"; }, 2000);
+});
+
+document.addEventListener("keydown", event => {
+  const isTyping = event.target.matches("input, textarea, select");
+  if (event.key === "Escape" && !isTyping && document.body.dataset.view === "cv" && app.selected) select(null);
+  if (event.key === "z" && (event.ctrlKey || event.metaKey) && !isTyping && app.cv?.canUndo) $("undo").click();
+});
+
+/** Notes from the phone and edits in other programs show up by themselves. */
+async function refresh() {
+  if (busy.size) return;
+  try {
+    const found = [await call("/api/state"), await call("/api/knowledge"), await call("/api/settings")];
+    if (busy.size || (app.cv && JSON.stringify(found) === JSON.stringify([app.cv, app.know, app.setup]))) return;
+    [app.cv, app.know, app.setup] = found;
+  } catch (error) {
+    app.message = error.message;
+  }
+  show();
+}
+
+view("cv");
+refresh();
+setInterval(() => document.hidden || refresh(), 5000);

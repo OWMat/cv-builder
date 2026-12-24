@@ -63,7 +63,7 @@ def create_phone_app(studio: Studio, key: str) -> FastAPI:
     @app.post("/file")
     async def file(request: Request, name: str) -> dict[str, bool]:
         content = await read_upload(request)
-        await run_in_threadpool(studio.add_file, name, content)
+        await run_in_threadpool(studio.career.add_file, name, content)
         return {"saved": True}
 
     return app

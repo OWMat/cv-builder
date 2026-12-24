@@ -192,9 +192,3 @@ def thumbnail(blocks: list[Block], design: Design, photo: bytes | None = None) -
     """A small picture of the first page, to choose a template by."""
     sheet = _Sheet(blocks, design, photo, design.template)
     return sheet.compile(sheet.fit()[0], format="png", ppi=48.0)[0]
-
-
-def draw(blocks: list[Block], design: Design) -> str:
-    """The first page as an SVG picture."""
-    sheet = _Sheet(blocks, design, None, design.template)
-    return sheet.compile(sheet.fit()[0], format="svg")[0].decode()

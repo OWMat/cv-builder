@@ -18,6 +18,11 @@ EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]*\w")
 LINKEDIN = re.compile(r"linkedin\.com/in/[\w-]+")
 PHONE = re.compile(r"(?<!\d)(?:\+31|0031|0)[ -]?\d(?:[ -]?\d){8}(?!\d)")
 API_KEY = re.compile(r"\b(?:sk-[\w-]{20,}|AIza[\w-]{30,}|AQ\.[\w-]{30,})")
+# Phone numbers from any country, to take them out of a text. Dates look a lot like them.
+ANY_PHONE = re.compile(
+    r"(?<![\w/.-])(?:\+|\(?0)[\d ()./-]{8,}\d(?!\w)|\(?\b\d{3}\)?[ .-]\d{3}[ .-]\d{4}\b"
+)
+DATE = re.compile(r"\d{1,2}[-/. ](?:\d{1,2}[-/. ])?(?:19|20)\d\d")
 CV_NAME = re.compile(r"^# (.+)$", re.MULTILINE)
 
 
@@ -36,6 +41,29 @@ def terms_in(markdown: str) -> set[str]:
     """Contact details in a personal file. A phone number becomes its last 8 digits."""
     phones = {re.sub(r"\D", "", phone)[-8:] for phone in PHONE.findall(markdown)}
     return {*EMAIL.findall(markdown), *LINKEDIN.findall(markdown), *phones}
+
+
+def find_phones(text: str) -> list[str]:
+    """Phone numbers in a text, from any country."""
+    found = [match[0] for match in ANY_PHONE.finditer(text)]
+    return [
+        phone
+        for phone in found
+        if 9 <= len(re.sub(r"\D", "", phone)) <= 15 and not DATE.match(phone)
+    ]
+
+
+def without_contact(text: str, name: str = "") -> str:
+    """A text that can go to an AI: the name, email, phone and LinkedIn page are taken out."""
+    for phone in find_phones(text):
+        text = text.replace(phone, "[phone]")
+    text = LINKEDIN.sub("[linkedin]", EMAIL.sub("[email]", text))
+    parts = name.split()
+    for known in (parts, [parts[0], parts[-1]] if len(parts) > 2 else []):
+        if len(known) > 1:  # one word is too little to be sure that it is the name
+            pattern = r"\s+".join(re.escape(part) for part in known)
+            text = re.sub(rf"(?<!\w){pattern}(?!\w)", "[name]", text, flags=re.IGNORECASE)
+    return text
 
 
 def load_terms(personal_dir: Path = PERSONAL_DIR) -> set[str]:

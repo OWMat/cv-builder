@@ -15,14 +15,15 @@ from cvbuilder.ai import JOBS
 from cvbuilder.build import build as build_cv
 from cvbuilder.phone import create_phone_app, local_address, phone_key
 from cvbuilder.settings import load_env
-from cvbuilder.studio import Studio
+from cvbuilder.studio import EXAMPLE, Studio
 from cvbuilder.web import create_app
 
-app = typer.Typer(help="An AI CV builder that knows your whole career.", no_args_is_help=True)
+app = typer.Typer(
+    help="This app helps you keep track of your work and write your CV.", no_args_is_help=True
+)
 CvPath = Annotated[Path, typer.Argument(help="The CV, in Markdown.")]
 PERSONAL = Path("personal")
 DEFAULT_CV = PERSONAL / "cv.md"
-EXAMPLE_CV = Path(__file__).parent / "assets" / "example.md"
 
 
 def _fail(message: str) -> typer.Exit:
@@ -48,7 +49,7 @@ def studio(
         if cv_path != DEFAULT_CV:
             raise _fail(f"{cv_path} does not exist")
         cv_path.parent.mkdir(exist_ok=True)
-        shutil.copy(EXAMPLE_CV, cv_path)
+        shutil.copy(EXAMPLE, cv_path)
     load_env()
     current = Studio(cv_path, PERSONAL)
     models = {model.label for job in JOBS if (model := current.ai.model(job))}

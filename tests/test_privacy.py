@@ -5,7 +5,13 @@ import pytest
 from typer.testing import CliRunner
 
 from cvbuilder.cli import app
-from cvbuilder.privacy import check_history, check_staged, find_violations, load_terms
+from cvbuilder.privacy import (
+    check_history,
+    check_staged,
+    find_violations,
+    load_terms,
+    without_contact,
+)
 
 TERMS = {"fictional bank", "jamie de vries"}
 
@@ -93,3 +99,24 @@ def test_check_refuses_when_there_is_nothing_to_search_for(repo: Path) -> None:
     result = CliRunner().invoke(app, ["privacy-check"])
     assert result.exit_code == 1
     assert "privacy.txt" in result.output
+
+
+@pytest.mark.parametrize(
+    "phone",
+    ["06 00000000", "+31 (0)6 00 00 00 00", "(555) 010-0000", "555-010-0000", "010-0000000"],
+)
+def test_phone_numbers_are_taken_out(phone: str) -> None:
+    assert without_contact(f"Call {phone}.") == "Call [phone]."
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["2018 - 2022", "09-2018 - 10-2022", "01/02/2018 - 03/04/2020", "2,000 days, 0.75", "2024"],
+)
+def test_dates_and_numbers_are_left_alone(text: str) -> None:
+    assert without_contact(text) == text
+
+
+def test_a_name_is_taken_out_however_it_is_written() -> None:
+    text = "JAMIE  DE VRIES (Jamie Vries) at De Vries Ltd"
+    assert without_contact(text, "Jamie de Vries") == "[name] ([name]) at De Vries Ltd"

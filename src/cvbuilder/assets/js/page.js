@@ -1,0 +1,85 @@
+// The CV as it will be sent. Every line on it can be clicked.
+
+import { $, app, busy, drafts, el, onShow, plain, show, focusOn } from "./core.js";
+
+/** The open line: found by its text, or by its place when the text has changed. */
+export function openLine() {
+  if (!app.selected) return undefined;
+  const { text, start } = app.selected;
+  const { lines } = app.cv;
+  const line = lines.find(line => line.text === text && line.start === start)
+    ?? lines.find(line => line.text === text) ?? lines.find(line => line.start === start);
+  app.selected = line ? { text: line.text, start: line.start } : null;
+  return line;
+}
+
+export function select(line) {
+  app.selected = line && { text: line.text, start: line.start };
+  if (line) document.body.dataset.tab = "improve";
+  show();
+  $("side").scrollTop = 0;
+  if (!line) return;
+  focusOn(`edit:${line.text}`);
+  // In a narrow window the panel is below the page, and then the text field matters more.
+  if (matchMedia("(min-width: 1001px)").matches) document.querySelector(".spot.open")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+
+export const isUnsaved = line => ["edit", "right"].some(part => drafts.has(`${part}:${line.text}`));
+
+/** What waits for you at a line. */
+function mark(line) {
+  if (line.unsure.length) return ["check", "Is this true?"];
+  if (isUnsaved(line)) return ["check", "Not saved"];
+  if (busy.has(`ask:${line.text}`)) return ["busy", "Writing options"];
+  const latest = line.options.findLast(option => option.round)?.round;
+  if (latest && !line.options.some(option => option.text === line.text)) return ["ready", "Options to choose from"];
+  return line.tip ? ["ready", "A tip"] : null;
+}
+
+function spots(page) {
+  const open = openLine();
+  return app.cv.lines.flatMap(line => line.places.filter(place => place.page === page).map(place => {
+    const note = mark(line);
+    const spot = el("button", { type: "button", className: `spot${line === open ? " open" : ""}`, data: { key: `spot:${line.start}` },
+      ariaLabel: [plain(line.text), note?.[1]].filter(Boolean).join(". "), title: note?.[1] ?? "", onclick: () => select(line) },
+      note ? el("span", { className: `dot ${note[0]}` }) : null);
+    const sizes = { left: place.x, top: place.y, width: place.width, height: place.height };
+    for (const [side, size] of Object.entries(sizes)) spot.style[side] = `${size * 100}%`;
+    return spot;
+  }));
+}
+
+onShow(() => {
+  const { cv } = app;
+  const isLetter = document.body.dataset.tab === "letter" && cv.letter.pages > 0;
+  const [path, count, name] = isLetter ? ["letter", cv.letter.pages, "letter"] : ["page", cv.pages, "CV"];
+  const shown = `${path} ${count} ${cv.version}`;
+  if ($("pages").dataset.shown !== shown) {
+    $("pages").dataset.shown = shown;
+    const sheets = Array.from({ length: count }, (_, page) => el("div", { className: "sheet" },
+      el("img", { src: `/${path}/${page}.png?${cv.version}`, alt: `Page ${page + 1} of your ${name}` }), el("div")));
+    // The old page stays until the new one is there, so a change does not make the screen flash.
+    const token = shown;
+    Promise.all(sheets.map(sheet => sheet.firstChild.decode().catch(() => {}))).then(() => {
+      if ($("pages").dataset.shown !== token) return;
+      $("pages").replaceChildren(...sheets);
+      drawSpots();
+    });
+  }
+  drawSpots();
+  $("which").replaceChildren(el("option", { value: "", textContent: "General CV" }),
+    ...cv.vacancies.map(({ id, title }) => el("option", { value: id, textContent: title })));
+  $("which").value = cv.vacancy;
+  $("undo").disabled = !cv.canUndo;
+  $("pdf").href = isLetter ? "/letter.pdf" : "/cv.pdf";
+  $("pdf").textContent = isLetter ? "Open letter" : "Open PDF";
+});
+
+function drawSpots() {
+  const isLetter = $("pages").dataset.shown.startsWith("letter");
+  [...$("pages").children].forEach((sheet, page) => {
+    const layer = sheet.lastChild, focused = layer.contains(document.activeElement) ? document.activeElement.dataset.key : null;
+    layer.replaceChildren(...(isLetter ? [] : spots(page)));
+    if (focused) [...layer.children].find(spot => spot.dataset.key === focused)?.focus({ preventScroll: true });
+  });
+}

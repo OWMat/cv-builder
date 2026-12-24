@@ -1,0 +1,52 @@
+// Keys, models and the monthly limit.
+
+import { $, app, busy, button, call, drafts, editing, el, field, focusOn, hint, onShow, redraw, run, show } from "./core.js";
+
+/** Change a setting. The other screens show who is writing and what it costs, so they follow. */
+const set = (path, data, key, text) => run(async () => { app.setup = await call(path, data); app.cv = await call("/api/state"); }, key, text);
+
+function price({ cents }, provider) {
+  if (provider.id === "plan") return "";
+  return cents < 1 ? " (less than 1 cent)" : ` (about ${Math.round(cents)} ${Math.round(cents) === 1 ? "cent" : "cents"})`;
+}
+
+function jobRow(job) {
+  const choice = el("select", { ariaLabel: `Who ${job.title.toLowerCase()}`, data: { key: `job:${job.id}` } },
+    app.setup.providers.filter(provider => provider.available).map(provider => el("optgroup", { label: provider.name },
+      provider.models.map(model => el("option", { value: model.key, textContent: model.label + price(model, provider) })))));
+  choice.value = job.model ?? "";
+  choice.disabled = !job.model;
+  choice.onchange = () => set("/api/settings/model", { job: job.id, model: choice.value });
+  return el("div", { className: "job" }, el("div", {}, el("p", {}, el("strong", { textContent: job.title })), el("p", { className: "hint", textContent: job.text })), choice);
+}
+
+function keyCard(provider) {
+  const { id, name, available, keyPage } = provider;
+  const title = el("p", { className: "current" }, el("strong", { textContent: name }), available ? el("span", { className: "badge", textContent: keyPage ? "key saved" : "ready" }) : null);
+  if (!keyPage) return available ? el("div", { className: "card" }, title, el("p", { className: "hint",
+    textContent: "Works through Claude Code on this computer, without a key. It counts towards the limits of your plan." })) : null;
+  const key = `key:${id}`, checking = busy.has(key);
+  const save = value => { drafts.delete(key); editing.delete(key); set("/api/settings/key", { provider: id, key: value }, key, "Checking your key…"); };
+  if (available && !editing.has(key)) return el("div", { className: "card" }, title, el("div", { className: "row" },
+    button("Replace", () => { editing.add(key); show(); focusOn(key); }), button("Remove", () => save(""), "quiet")));
+  // A normal text field that hides its text: the browser would offer to keep a password.
+  const box = field("input", key, "", { className: "secret", placeholder: "Paste your key", ariaLabel: `API key for ${name}`, autocomplete: "off", spellcheck: false });
+  const send = () => box.value.trim() && save(box.value);
+  box.onkeydown = event => { if (event.key === "Enter") send(); };
+  return el("div", { className: "card" }, title, el("div", { className: "row" }, box, button(checking ? "Checking…" : "Save", send, "main", { disabled: checking }),
+    available ? button("Cancel", () => { drafts.delete(key); editing.delete(key); show(); }, "quiet") : null),
+    el("p", { className: "hint" }, el("a", { href: keyPage, target: "_blank", rel: "noreferrer", textContent: "Get a key" }),
+      id === "google" ? ". Turn on billing there: without it, Google may use your text to improve its products." : ""));
+}
+
+onShow(() => {
+  redraw($("jobs"), app.setup.jobs.map(jobRow));
+  redraw($("keys"), app.setup.providers.map(keyCard));
+  const { questions, dollars, limit } = app.cv.costs;
+  const amount = field("input", "limit", app.setup.limit, { type: "number", min: 0, step: 1, ariaLabel: "Monthly limit in dollars" });
+  amount.onchange = () => { drafts.delete("limit"); set("/api/settings/limit", { dollars: Number(amount.value) }); };
+  redraw($("limit"), el("div", { className: "row" }, "Stop the AI when it has cost $", amount, "in a month."),
+    hint(`So far: $${dollars.toFixed(2)}. This is an estimate; the website of the AI company has the exact amount.`));
+  $("costs").textContent = app.cv.ai === "plan" ? "AI on your Claude plan" : app.cv.ai ? `AI: $${dollars.toFixed(2)} of $${limit}` : "AI is off";
+  $("costs").title = `${questions} questions this month`;
+});

@@ -1,7 +1,7 @@
 [project]
 name = "cvbuilder"
-version = "0.2.0"
-description = "An AI CV builder with a knowledge base of your career, on your own computer"
+version = "0.3.0"
+description = "This app helps you keep track of your work and write your CV."
 authors = [
     { name = "OWMat", email = "66847467+OWMat@users.noreply.github.com" }
 ]

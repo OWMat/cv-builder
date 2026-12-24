@@ -19,7 +19,8 @@ def client(studio: Studio) -> TestClient:
 
 def test_the_page_and_its_parts_are_served(client: TestClient) -> None:
     assert "CV Builder" in client.get("/").text
-    assert client.get("/assets/studio.js").status_code == 200
+    script = client.get("/assets/js/main.js")
+    assert script.headers["content-type"].startswith("text/javascript")
     assert client.get("/page/0.png").content.startswith(b"\x89PNG")
     assert client.get("/page/9.png").status_code == 404
     assert client.get("/cv.pdf").content.startswith(b"%PDF")
@@ -36,6 +37,23 @@ def test_change_add_move_and_undo(client: TestClient, studio: Studio) -> None:
     client.post("/api/undo")
     new = client.post("/api/change", json=place | {"new": "Forecasts tides"}).json()
     assert "Forecasts tides" in [found["text"] for found in new["lines"]]
+
+
+def test_design_photo_letter_and_text(client: TestClient) -> None:
+    state = client.post("/api/design", json={"template": "sidebar"}).json()
+    assert (state["design"]["template"], state["design"]["font"]) == ("sidebar", "sans")
+    assert client.post("/api/design", json={"color": "red"}).status_code == 400
+    assert client.get("/template/banner.png").content.startswith(b"\x89PNG")
+    assert client.get("/template/nothing.png").status_code == 400
+    assert client.get("/photo.jpg").status_code == 404
+    assert client.post("/api/photo", content=b"no photo").status_code == 400
+    assert client.get("/cv.txt").text.startswith("Jamie de Vries\n\nRotterdam | 06")
+    assert client.get("/letter.pdf").status_code == 404
+    client.post("/api/vacancy", json={"title": "Analyst", "text": "SQL"})
+    letter = client.post("/api/letter", json={"text": "Hello"}).json()["letter"]
+    assert (letter["text"], letter["pages"]) == ("Hello\n", 1)
+    assert client.get("/letter.pdf").content.startswith(b"%PDF")
+    assert client.get("/letter/0.png").content.startswith(b"\x89PNG")
 
 
 def test_a_problem_is_explained(client: TestClient) -> None:

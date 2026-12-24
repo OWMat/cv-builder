@@ -3,8 +3,12 @@ from collections.abc import Callable
 import pytest
 
 from cvbuilder.assistant import (
+    Addition,
     Change,
     Filing,
+    Letter,
+    OldCV,
+    OldLine,
     Review,
     Suggestion,
     Suggestions,
@@ -18,8 +22,16 @@ Make = Callable[..., Studio]
 
 
 def wording(*texts: str, guesses: tuple[str, ...] = ()) -> Suggestions:
-    options = [Suggestion(text=text, reason="shorter", guesses=list(guesses)) for text in texts]
-    return Suggestions(options=options)
+    about = {"angle": "Shorter", "reason": "It is shorter", "guesses": list(guesses)}
+    return Suggestions(options=[Suggestion(text=text, **about) for text in texts])
+
+
+def reviewed(*additions: Addition, tips: tuple[Tip, ...] = ()) -> Review:
+    return Review(impression="Solid.", requirements=[], additions=list(additions), tips=list(tips))
+
+
+def number_of(studio: Studio, text: str) -> int:
+    return [line["text"] for line in studio.state()["lines"]].index(text)
 
 
 def pick(studio: Studio, text: str, new: str) -> None:
@@ -170,11 +182,14 @@ def test_without_a_key_the_ai_says_what_to_do(studio: Studio) -> None:
 def test_review_puts_tips_at_the_lines(make_studio: Make) -> None:
     model = FakeClaude(wording("A"))
     studio = make_studio(model)
-    number = [line["text"] for line in studio.state()["lines"]].index(BULLET)
-    tips = [Tip(line=number, tip="Say who uses it"), Tip(line=999, tip="No such line")]
-    model.answers.insert(0, Review(impression="Solid.", requirements=[], tips=tips))
+    number = number_of(studio, BULLET)
+    tips = (Tip(line=number, tip="Say who uses it"), Tip(line=999, tip="No such line"))
+    model.answers.insert(0, reviewed(tips=tips))
     studio.review()
     assert studio.state()["review"]["impression"] == "Solid."
+    assert line(studio, BULLET)["tip"] == "Say who uses it"
+    pick(studio, BULLET, "My own words")
+    studio.undo()
     assert line(studio, BULLET)["tip"] == "Say who uses it"
     suggest(studio)  # an empty request follows the tip
     assert "Say who uses it" in model.asked[1]
@@ -209,7 +224,8 @@ def test_the_ai_stops_at_the_monthly_limit(make_studio: Make) -> None:
 def test_a_vacancy_gets_its_own_cv(studio: Studio) -> None:
     studio.add_vacancy("AI Engineer, Acme", "We want Python")
     pick(studio, BULLET, "Python forecasts")
-    assert studio.state()["vacancies"] == {"ai-engineer-acme": "AI Engineer, Acme"}
+    [vacancy] = studio.state()["vacancies"]
+    assert (vacancy["id"], vacancy["title"]) == ("ai-engineer-acme", "AI Engineer, Acme")
     studio.open("")
     assert line(studio, BULLET)
     studio.open("ai-engineer-acme")
@@ -250,15 +266,168 @@ def test_options_go_to_the_cv_they_were_made_for(make_studio: Make) -> None:
     assert [option["text"] for option in line(studio, BULLET)["options"]] == ["A"]
 
 
+def test_a_vacancy_has_a_status_and_can_be_put_away(studio: Studio) -> None:
+    studio.add_vacancy("AI Engineer", "Rust")
+    studio.vacancies.set_status("ai-engineer", "sent")
+    assert studio.state()["vacancies"][0]["status"] == "sent"
+    with pytest.raises(ValueError, match="status"):
+        studio.vacancies.set_status("ai-engineer", "hired")
+    studio.remove_vacancy("ai-engineer")
+    assert studio.state()["vacancies"] == []
+    assert studio.state()["vacancy"] == ""
+    assert (studio.vacancies.folder / "deleted" / "ai-engineer" / "cv.md").exists()
+
+
+def test_a_vacancy_starts_with_the_look_of_the_general_cv(studio: Studio) -> None:
+    studio.redesign(template="modern", color="#1f4e79")
+    studio.add_vacancy("AI Engineer", "Rust")
+    studio.redesign(color="#0b6157")
+    assert studio.state()["design"]["template"] == "modern"
+    studio.open("")
+    assert studio.state()["design"]["color"] == "#1f4e79"
+
+
+# --- New lines ------------------------------------------------------------------------------------
+
+
+def addition(below: int, instead_of: int = -1, text: str = "Beats the baseline by 18%") -> Addition:
+    return Addition(below=below, instead_of=instead_of, text=text, reason="Proof", guesses=[])
+
+
+def test_a_proposed_line_goes_below_its_heading(make_studio: Make) -> None:
+    ai = FakeClaude()
+    studio = make_studio(ai)
+    ai.answers = [reviewed(addition(number_of(studio, BULLET)))]
+    studio.review()
+    [idea] = studio.state()["review"]["additions"]
+    assert idea["guesses"] == ["18"]  # the number is not in the cards, so code marks it
+    studio.use_addition(idea["id"])
+    assert f"- {BULLET}\n- Beats the baseline by 18%\n" in studio.cv_path.read_text("utf-8")
+    assert line(studio, "Beats the baseline by 18%")["unsure"] == ["18"]
+    assert studio.state()["review"]["additions"] == []
+    studio.undo()  # and the idea is there again
+    assert len(studio.state()["review"]["additions"]) == 1
+
+
+def test_a_proposed_line_can_replace_a_weaker_one(make_studio: Make) -> None:
+    ai = FakeClaude()
+    studio = make_studio(ai)
+    number = number_of(studio, BULLET)
+    ai.answers = [reviewed(addition(number, instead_of=number))]
+    studio.review()
+    studio.use_addition(studio.state()["review"]["additions"][0]["id"])
+    new = line(studio, "Beats the baseline by 18%")
+    assert BULLET in [option["text"] for option in new["options"]]
+    assert new["unsure"] == ["18"]
+    assert BULLET not in studio.cv_path.read_text(encoding="utf-8")
+
+
+def test_an_idea_cannot_point_at_the_contact_details(make_studio: Make) -> None:
+    ai = FakeClaude()
+    studio = make_studio(ai)
+    number = number_of(studio, BULLET)
+    ai.answers = [reviewed(addition(1), addition(999), addition(number, instead_of=0))]
+    studio.review()
+    [idea] = studio.state()["review"]["additions"]
+    assert idea["instead"] == ""
+    studio.skip_addition(idea["id"])
+    assert studio.state()["review"]["additions"] == []
+
+
+# --- The look -------------------------------------------------------------------------------------
+
+
+def test_every_line_can_be_found_on_the_page(studio: Studio) -> None:
+    for template in studio.state()["templates"]:
+        studio.redesign(template=template)
+        state = studio.state()
+        assert state["warnings"] == []
+        for found in state["lines"]:
+            assert len(found["places"]) == 1, (template, found["text"])
+
+
+def test_a_change_in_another_program_shows_up(studio: Studio) -> None:
+    text = studio.cv_path.read_text(encoding="utf-8")
+    version = studio.state()["version"]
+    studio.cv_path.write_text(text.replace("12 stations", "15 stations"), encoding="utf-8")
+    assert studio.state()["version"] == version + 1
+    assert studio.state()["version"] == version + 1
+
+
+# --- Letters --------------------------------------------------------------------------------------
+
+
+def test_a_letter_gets_the_name_without_telling_the_ai(make_studio: Make) -> None:
+    text = "I built it.\n\nKind regards,"
+    ai = FakeClaude(Letter(text=text, guesses=["built"]), Letter(text="Shorter.", guesses=[]))
+    studio = make_studio(ai)
+    with pytest.raises(ValueError, match="vacancy"):
+        studio.write_letter("")
+    studio.add_vacancy("AI Engineer", "We want Rust")
+    studio.write_letter("")
+    letter = studio.state()["letter"]
+    assert letter["text"].endswith("Kind regards,\n\nJamie de Vries\n")
+    assert (letter["pages"], letter["guesses"]) == (1, ["built"])
+    studio.write_letter("shorter")
+    assert "I built it." in ai.asked[1]
+    assert not any("Jamie de Vries" in asked or "jamie@" in asked for asked in ai.asked)
+
+
+def test_a_letter_you_change_while_the_ai_writes_is_kept(make_studio: Make) -> None:
+    class SlowClaude(FakeClaude):
+        def _send(self, *question):
+            studio.save_letter("Mine")
+            return super()._send(*question)
+
+    studio = make_studio(SlowClaude(Letter(text="Theirs", guesses=[])))
+    studio.add_vacancy("AI Engineer", "Rust")
+    with pytest.raises(ValueError, match="yours stays"):
+        studio.write_letter("")
+    assert studio.state()["letter"]["text"] == "Mine\n"
+
+
+# --- An old CV ------------------------------------------------------------------------------------
+
+OLD_CV = """SAM  JANSEN
+sam@example.org, +31 6 00 00 00 00, linkedin.com/in/samjansen
+Baker, 2019 - 2022
+Baked 300 loaves a day"""
+
+
+def test_an_old_cv_becomes_the_cv_without_sending_contact_details(make_studio: Make) -> None:
+    old = OldCV(
+        lines=[
+            OldLine(kind="section", text="Work", right=""),
+            OldLine(kind="role", text="**Baker**", right="2019 - 2022"),
+            OldLine(kind="bullet", text="- Baked 300 loaves a day", right=""),
+        ]
+    )
+    ai = FakeClaude(old)
+    studio = make_studio(ai)
+    before = studio.cv_path.read_text(encoding="utf-8")
+    note = studio.import_cv("Sam Jansen", "old.txt", OLD_CV.encode())
+    assert "2019 - 2022" in ai.asked[0]
+    for secret in ("jansen", "example.org", "00 00"):
+        assert secret not in ai.asked[0].lower()
+    assert studio.cv_path.read_text(encoding="utf-8") == (
+        "# Sam Jansen\n\n+31 6 00 00 00 00 | [sam@example.org](mailto:sam@example.org) | "
+        "[linkedin.com/in/samjansen](https://www.linkedin.com/in/samjansen)\n\n"
+        "## Work\n\n#### **Baker** || 2019 - 2022\n\n- Baked 300 loaves a day\n"
+    )
+    assert note in studio.inbox.notes()
+    studio.undo()
+    assert studio.cv_path.read_text(encoding="utf-8") == before
+
+
 # --- Notes ----------------------------------------------------------------------------------------
 
 
 def test_nothing_changes_until_a_proposal_is_accepted(make_studio: Make) -> None:
     studio = make_studio(FakeClaude(note_change("tide-tracker", "Now 15 stations.")))
     note = studio.inbox.add("uh it is 15 stations now", "phone")
-    studio.sort_note(note.id)
+    studio.career.sort_note(note.id, "Jamie de Vries")
     assert studio.knowledge.get("tide-tracker").body == "Forecasts for 12 stations."
-    studio.accept(note.id, 0, {"body": "Now 15 stations!"})
+    studio.career.accept(note.id, 0, {"body": "Now 15 stations!"})
     assert studio.knowledge.get("tide-tracker").body == "Now 15 stations!"
     assert studio.inbox.notes() == []
 
@@ -266,18 +435,18 @@ def test_nothing_changes_until_a_proposal_is_accepted(make_studio: Make) -> None
 def test_a_new_subject_becomes_a_new_card(make_studio: Make) -> None:
     studio = make_studio(FakeClaude(note_change("", "I gave a talk.", "Talk")))
     note = studio.inbox.add("I gave a talk", "typed")
-    studio.sort_note(note.id)
-    studio.accept(note.id, 0, {})
+    studio.career.sort_note(note.id, "Jamie de Vries")
+    studio.career.accept(note.id, 0, {})
     assert studio.knowledge.get("talk").body == "I gave a talk."
 
 
 def test_a_card_that_changed_in_the_meantime_is_not_overwritten(make_studio: Make) -> None:
     studio = make_studio(FakeClaude(note_change("tide-tracker", "Now 15.")))
     note = studio.inbox.add("15 now", "typed")
-    studio.sort_note(note.id)
+    studio.career.sort_note(note.id, "Jamie de Vries")
     studio.knowledge.save("Tide Tracker", "project", "My own edit", card_id="tide-tracker")
     with pytest.raises(ValueError, match="sort the note again"):
-        studio.accept(note.id, 0, {})
+        studio.career.accept(note.id, 0, {})
     assert studio.knowledge.get("tide-tracker").body == "My own edit"
 
 
@@ -285,14 +454,35 @@ def test_the_ai_cannot_change_a_private_card(make_studio: Make) -> None:
     studio = make_studio(FakeClaude(note_change("secret", "New text", "Secret")))
     studio.knowledge.save("Secret", "work", "Old text", private=True)
     note = studio.inbox.add("about the secret", "typed")
-    studio.sort_note(note.id)
-    studio.accept(note.id, 0, {})
+    studio.career.sort_note(note.id, "Jamie de Vries")
+    studio.career.accept(note.id, 0, {})
     assert studio.knowledge.get("secret").body == "Old text"
 
 
 def test_skipping_the_last_proposal_finishes_the_note(make_studio: Make) -> None:
     studio = make_studio(FakeClaude(note_change("", "x")))
     note = studio.inbox.add("something", "typed")
-    studio.sort_note(note.id)
-    studio.skip(note.id, 0)
+    studio.career.sort_note(note.id, "Jamie de Vries")
+    studio.career.skip(note.id, 0)
+    assert studio.inbox.notes() == []
+
+
+def test_contact_details_in_a_note_do_not_go_to_an_ai(make_studio: Make) -> None:
+    """Someone can add an old CV as a note."""
+    ai = FakeClaude(note_change("", "A baker"))
+    studio = make_studio(ai)
+    note = studio.inbox.add("Jamie de Vries, jamie@example.com, 06 00000000. Baker.", "file cv.pdf")
+    studio.career.sort_note(note.id, studio.owner())
+    assert "[name], [email], [phone]. Baker." in ai.asked[0]
+
+
+def test_all_proposals_can_be_accepted_at_once(make_studio: Make) -> None:
+    filing = note_change("tide-tracker", "15 stations")
+    filing.changes += note_change("", "I gave a talk", "Talk").changes
+    studio = make_studio(FakeClaude(filing))
+    note = studio.inbox.add("a lot", "typed")
+    studio.career.sort_note(note.id, "")
+    studio.career.accept_all(note.id)
+    assert studio.knowledge.get("tide-tracker").body == "15 stations"
+    assert studio.knowledge.get("talk").body == "I gave a talk"
     assert studio.inbox.notes() == []
