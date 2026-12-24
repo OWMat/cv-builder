@@ -43,9 +43,6 @@ photo, the cards that you mark as private, and the name and contact details at t
 also removes your name, email address, phone number and LinkedIn page from notes and old CVs before it sends them. It
 does not recognise a home address, so you have to remove that yourself.
 
-If you want to publish your own copy of this project, run `git config core.hooksPath hooks` first. Git then checks every
-commit for your personal data and API keys.
-
 ## How the code works
 
 The app is written in Python and uses FastAPI. The pages use plain JavaScript, and [Typst](https://typst.app) makes the
@@ -57,9 +54,3 @@ answer are guesses, but it sometimes forgets one. That is why the app also check
 your cards or your CV.
 
 You can run the tests with `uv run pytest`.
-
-## Licence
-
-You may use this code and change it for your own CV. Please ask me first if you want to use it for something else. The
-app comes with the font [Source Sans](https://github.com/adobe-fonts/source-sans), which has its own
-[open licence](src/cvbuilder/assets/fonts/LICENSE.md).
