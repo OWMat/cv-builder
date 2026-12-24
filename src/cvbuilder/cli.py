@@ -77,12 +77,12 @@ def _is_running(url: str) -> bool:
 
 @app.command()
 def shortcut() -> None:
-    """Put an icon on your Windows desktop that opens the studio."""
+    """Put CV Builder on your Windows desktop and in the Start menu."""
     try:
-        path = desktop.make_shortcut(Path.cwd())
+        paths = desktop.make_shortcuts(Path.cwd())
     except ValueError as error:
         raise _fail(str(error)) from error
-    typer.echo(f"Made {path}")
+    typer.echo("\n".join(f"Made {path}" for path in paths))
 
 
 def _open_for_phone(current: Studio, port: int) -> None:

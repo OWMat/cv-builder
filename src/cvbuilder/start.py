@@ -1,9 +1,12 @@
-"""What the desktop icon runs, with the folder of the installed packages as its argument.
+"""What the desktop icon and a pinned icon run.
+
+The arguments are the folder of the installed packages, and the folder that has `personal/` in it.
 
 The `pythonw.exe` that uv puts in `.venv` still opens a terminal window. The original one does not,
 but it has to be told where the packages are.
 """
 
+import os
 import site
 import sys
 from pathlib import Path
@@ -14,7 +17,10 @@ LOG = Path("personal") / "studio.log"
 def main() -> None:
     """Open the studio, with messages in a file because there is no terminal."""
     sys.path.pop(0)  # this folder, whose files are not meant to be imported by themselves
-    site.addsitedir(sys.argv.pop())
+    packages, *folder = sys.argv[1:]
+    site.addsitedir(packages)
+    if folder:  # a shortcut starts in the right folder by itself, but a pinned icon does not
+        os.chdir(folder[0])
     if sys.stdout is None:
         sys.stdout = sys.stderr = LOG.open("w", encoding="utf-8", buffering=1)
 
