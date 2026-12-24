@@ -1,22 +1,24 @@
 # cv-builder
 
-**Goal:** an AI CV builder that knows someone's whole career, helps them put it into strong words, and
-leaves every decision to them. For the owner and for friends who clone it.
+This app helps people keep track of their work and write their CV with AI. The owner uses it, and so do
+friends who clone it.
 
 - **Never a gate.** The user may write anything on the CV. The AI may guess, but marks its guesses. Warnings
   inform; they never block.
 - **The AI proposes, the user decides.** Nothing changes in the CV or the cards without a click.
-- **Private cards and contact details never go to an AI.** Tests guard this.
+- **Private cards, contact details and the photo never go to an AI.** Text from outside, such as an old CV, goes
+  through `privacy.without_contact` first. Tests guard this.
 - **The user chooses the model per job** in Settings. Keys are only in `.env`, and the page never gets them back.
-- `personal/`: the CV (`cv.md`), the cards (`knowledge/`), open notes (`inbox/`) and a CV per
-  vacancy (`vacancies/`). Read a file again before
+- `personal/`: the CV (`cv.md`), the cards (`knowledge/`), open notes (`inbox/`) and a CV and
+  letter per vacancy (`vacancies/`). Read a file again before
   changing it, since the user edits too.
-- The studio is the place to work on the CV (`uv run cv studio`), not the chat. Keep it calm: the CV reads like a
-  document, and buttons only appear at the line that is open.
+- The studio is the place to work on the CV (`uv run cv studio`), not the chat. Keep it calm: the page shows the real
+  CV, a line opens in the panel next to it when you click it, and buttons are only in that panel.
+- A template is one Typst file in `assets/templates/`. Wrap every line in `spot`, so it can be clicked, and change no text:
+  recruitment software has to find it in the PDF.
 
 **The one hard rule:** personal information and API keys never go to GitHub. `personal/` and `.env` are
 ignored by git. The hooks in `hooks/` check every commit and push. Never bypass them.
 
 Code: `uv run ruff check`, `uv run ruff format` and `uv run pytest` before a commit. Test data is fictional.
-Not built yet: help with the first cards, such as filling them from an old CV in one go. The pictures in `docs/`
-show a made-up person.
+The README is written in plain, whole sentences. It has no slogans, no example CV and no made-up people.

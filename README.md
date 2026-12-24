@@ -2,52 +2,20 @@
 
 [![CI](https://github.com/OWMat/cv-builder/actions/workflows/ci.yml/badge.svg)](https://github.com/OWMat/cv-builder/actions/workflows/ci.yml)
 
-An AI CV builder that knows your whole career. It is an app on your own computer, so you do not need an account.
+I hate updating my CV and keeping track of it, so I automated a part of it using AI.
 
-![One line of a CV is open, with three suggestions and a reason for each](docs/cv.svg)
+The app runs on your own computer. You write down what you did at work, and the AI sorts your notes into cards, with
+one card for each subject. You can read and change those cards yourself. When you work on your CV, the AI uses the
+cards to suggest better wording and to point out things you left out. Sometimes it guesses. The app marks those
+guesses, so you can check whether they are true. Nothing changes until you accept it.
 
-*Jamie is made up. The suggestions are real answers from Claude.*
+You can upload an old CV to start with. You can also paste a vacancy, and then the app makes a copy of your CV for that
+job. The AI compares the copy with the vacancy, and it can write a first version of a cover letter. There are five
+templates, and you can change the colour and add a photo.
 
-## Why
+## How to start the app
 
-I hate updating my CV and keeping track of it, so I automated a part of it using AI. 
-
-The app does two things: it keeps track of your work, and it uses that to help you write.
-
-## What it does
-
-### It remembers your work
-
-Tell it what you did, whenever something happens. You can ramble, also into your phone. The AI understands "about
-150 people, no wait 160", and shows what it wants to change. Nothing is saved until you accept it.
-
-![A rambling note on the left, with the changes the AI proposes, and the cards on the right](docs/career.svg)
-
-You can also add an old CV or a thesis, or let the AI ask you questions. Every card is a small text file that you
-can edit yourself.
-
-### It helps you write
-
-Click a line to get new wording, with a reason for every option. The AI may guess to make a line stronger, but
-**guesses are marked**, so you never claim something by accident. You always decide, and you can write anything
-yourself.
-
-### It compares your CV with a vacancy
-
-Paste a vacancy, and you get a copy of your CV for that job. The AI says honestly how well you match, what is
-missing, and what you forgot to mention.
-
-![What the vacancy asks for, with a strong, partly or missing for each point](docs/vacancy.svg)
-
-### You choose the AI
-
-Use your own key for Claude, ChatGPT or Gemini, and pick a model per job. Let one write and another one review,
-because a second model often sees what the writer misses. Most questions cost between a tenth of a cent and
-5 cents, and the AI stops at a monthly limit that you set.
-
-## Start
-
-You need [git](https://git-scm.com) and [uv](https://docs.astral.sh/uv/).
+You need to install [git](https://git-scm.com) and [uv](https://docs.astral.sh/uv/) first. Then run these commands:
 
 ```sh
 git clone https://github.com/OWMat/cv-builder
@@ -55,54 +23,43 @@ cd cv-builder
 uv run cv studio
 ```
 
-The app opens with an example CV. Then:
+On Windows, you can run `uv run cv shortcut` to add the app to your desktop and Start menu.
 
-1. Open **Settings** and paste your own API key. You pay that company for what you use, so set a limit there too.
-   Without a key, everything works except the AI.
-2. Open **My career** and add your old CV, or tell what you did.
-3. On Windows, `uv run cv shortcut` puts an icon on your desktop.
+You need an API key from Claude, ChatGPT or Gemini to use the AI. You can paste it on the Settings page. You pay that
+company for every question, which usually costs a few cents or less. The app stops asking questions when it reaches the
+monthly limit that you set. If you have [Claude Code](https://claude.com/claude-code), the app can use that instead of a
+key. You can still write your CV and save it as a PDF without any AI.
 
-If you have [Claude Code](https://claude.com/claude-code), the app can use that login instead of a key.
+You can add notes from your phone if you start the app with `uv run cv studio --phone` and open the link that it shows.
+Your phone has to be on the same Wi-Fi. The connection is not encrypted, so do not use this on a public network.
 
-To add notes from your phone, start with `uv run cv studio --phone` and open the link it shows, on the same
-Wi-Fi. Use the microphone on your phone's keyboard to talk.
+## What happens to your data
 
-## Privacy
+The app saves everything about you in the folder `personal/`, and it saves your API keys in the file `.env`. Git ignores
+both of them.
 
-- Everything about you stays in the folder `personal/`, and your keys in `.env`. Git ignores both.
-- The company behind the model you choose gets your cards, your CV and the vacancy. It never gets your **private
-  cards**, or the name and contact details at the top of your CV.
-- Only your own computer can open the app. The phone page can add notes but not read anything, and needs a secret
-  link. It has no encryption, so use it on Wi-Fi you trust.
-- Do you publish your own copy? `git config core.hooksPath hooks` blocks commits and pushes with your personal
-  data or API keys. List your name and employers in `personal/privacy.txt`, one per line.
+When you use the AI, your cards, the text of your CV and the vacancy are sent to the company that makes the model. Your
+photo, the cards that you mark as private, and the name and contact details at the top of your CV are not sent. The app
+also removes your name, email address, phone number and LinkedIn page from notes and old CVs before it sends them. It
+does not recognise a home address, so you have to remove that yourself.
 
-## How it is built
+If you want to publish your own copy of this project, run `git config core.hooksPath hooks` first. Git then checks every
+commit for your personal data and API keys.
 
-Python, with FastAPI for the pages, [Typst](https://typst.app) for the PDF, and plain JavaScript.
+## How the code works
 
-| Where | What |
-|---|---|
-| [`studio.py`](src/cvbuilder/studio.py) | everything you can do in the app |
-| [`assistant.py`](src/cvbuilder/assistant.py) | what the AI is asked, and how its guesses are marked |
-| [`ai.py`](src/cvbuilder/ai.py), [`models.py`](src/cvbuilder/models.py) | which model does which job, and what it costs |
-| [`knowledge.py`](src/cvbuilder/knowledge.py), [`inbox.py`](src/cvbuilder/inbox.py) | the cards, and the notes that still need a place |
-| [`web.py`](src/cvbuilder/web.py), [`assets/`](src/cvbuilder/assets) | the pages |
-| [`privacy.py`](src/cvbuilder/privacy.py) | searches for personal data and keys before a commit or push |
+The app is written in Python and uses FastAPI. The pages use plain JavaScript, and [Typst](https://typst.app) makes the
+PDF. The code is in `src/cvbuilder`. You can start reading in [`studio.py`](src/cvbuilder/studio.py), which handles
+everything you do with your CV. The questions for the AI are in [`assistant.py`](src/cvbuilder/assistant.py).
 
-Some choices:
+The AI reads all your cards with every question, because they easily fit in one prompt. It has to say which parts of its
+answer are guesses, but it sometimes forgets one. That is why the app also checks whether the numbers in an answer are in
+your cards or your CV.
 
-- **All cards go along with every question.** A career easily fits in what a model can read at once. A search for
-  the "relevant" cards would add work, and could miss some.
-- **The AI marks its own guesses, and code checks the numbers.** A model can forget to mark one.
-- **No rule that every line needs a source.** The first version had that. The checks worked, but the text got
-  worse, so now the app warns and you decide.
+You can run the tests with `uv run pytest`.
 
-```sh
-uv run pytest
-uv run ruff check && uv run ruff format --check
-```
+## Licence
 
-## Use
-
-You may use and change this for your own CV. For anything else, please ask.
+You may use this code and change it for your own CV. Please ask me first if you want to use it for something else. The
+app comes with the font [Source Sans](https://github.com/adobe-fonts/source-sans), which has its own
+[open licence](src/cvbuilder/assets/fonts/LICENSE.md).
