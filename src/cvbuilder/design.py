@@ -16,8 +16,17 @@ TEMPLATES = {
     "timeline": "Timeline",
     "sidebar": "Sidebar",
     "banner": "Banner",
+    "swiss": "Swiss",
+    "column": "Column",
+    "bold": "Bold",
+    "academic": "Academic",
 }
-FONTS = {"serif": "Libertinus Serif", "sans": "Source Sans 3"}
+# The academic letters are those of LaTeX. Typst brings them, and the serif ones, along.
+FONTS = {
+    "serif": "Libertinus Serif",
+    "sans": "Source Sans 3",
+    "academic": "New Computer Modern",
+}
 # What a template looks like until the user chooses something else.
 USUAL = {
     "classic": {"font": "serif", "color": "#000000"},
@@ -25,6 +34,10 @@ USUAL = {
     "timeline": {"font": "sans", "color": "#0b6157"},
     "sidebar": {"font": "sans", "color": "#7a2436"},
     "banner": {"font": "sans", "color": "#1f3a5f"},
+    "swiss": {"font": "sans", "color": "#c2261c"},
+    "column": {"font": "sans", "color": "#22313f"},
+    "bold": {"font": "sans", "color": "#1d4ed8"},
+    "academic": {"font": "academic", "color": "#000000"},
 }
 COLOR = re.compile(r"#[0-9a-f]{6}")
 JPEG_START = b"\xff\xd8\xff"

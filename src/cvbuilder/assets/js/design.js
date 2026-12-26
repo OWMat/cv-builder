@@ -22,8 +22,9 @@ function colors({ color }) {
 }
 
 function letters({ font }) {
+  const names = { serif: "Serif", sans: "Sans", academic: "Academic" };
   return row(Object.entries(app.cv.fonts).map(([id, name]) =>
-    button(id === "sans" ? "Sans" : "Serif", () => redesign({ font: id }), "choice", { ariaPressed: String(id === font), style: `font-family: "${name}"` })));
+    button(names[id], () => redesign({ font: id }), "choice", { ariaPressed: String(id === font), style: `font-family: "${name}"` })));
 }
 
 function photo({ photo: isShown, hasPhoto }) {

@@ -1,7 +1,9 @@
+import io
 import json
 from pathlib import Path
 
 import pytest
+from pypdf import PdfReader
 
 from cvbuilder import design, render
 from cvbuilder.design import TEMPLATES, Design, load_design, save_design
@@ -24,6 +26,15 @@ def test_every_template_shows_all_text(template: str, photo: bytes | None) -> No
     made = render.render(CV, look, photo)
     assert (len(made.pages), made.warnings) == (1, [])
     assert render.thumbnail(CV, look, photo).startswith(b"\x89PNG")
+
+
+@pytest.mark.parametrize("template", TEMPLATES)
+def test_software_reads_your_work_before_your_skills(template: str) -> None:
+    text = "\n\n## Skills\n\nPython"
+    markdown = (Path(__file__).parent / "data" / "cv.md").read_text(encoding="utf-8") + text
+    made = render.render(parse(markdown), Design().change(template=template))
+    read = "".join(page.extract_text() for page in PdfReader(io.BytesIO(made.pdf)).pages)
+    assert read.index("Harbour Logistics") < read.index("Python")
 
 
 def test_a_line_over_two_pages_has_two_places() -> None:
