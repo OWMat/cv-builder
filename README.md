@@ -10,10 +10,15 @@ cards to suggest better wording and to point out things you left out. Sometimes 
 guesses, so you can check whether they are true. It can also look at all lines of one job together, and then it asks you
 for facts that would make them stronger. Nothing changes until you accept it.
 
+You can also let the AI read your CV without your cards, because a recruiter does not have those either. It then says
+who it thinks you are and which lines it doubts. When your CV is longer than one page, it can propose what to leave out.
+
 You can upload an old CV to start with. You can also paste a vacancy, and then the app makes a copy of your CV for that
-job. The AI compares the copy with the vacancy, and it can write a first version of a cover letter. It can also give you
-the questions that you are likely to get in the interview, and it says which of your cards help you to answer them. If
-you change your general CV later, the app shows which lines you can change in the copies too.
+job. The AI compares the copy with the vacancy, proposes what to change for that job, and can write a first version of a
+cover letter. The app also shows which words from the vacancy are not on your CV, which needs no AI. The AI can give you
+the questions that you are likely to get in the interview, and it reacts to your answers when you practise. For every
+vacancy you can write down what to do next and when. When you mark a CV as sent, the app keeps a copy of what you sent.
+If you change your general CV later, the app shows which lines you can change in the other copies too.
 
 The AI can translate your CV from English to Dutch or the other way around. When you change a line in one language, the
 app shows you which line to change in the other one. There are nine templates, and you can change the colour and add a

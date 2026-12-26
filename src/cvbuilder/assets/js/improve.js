@@ -6,6 +6,7 @@ import { isUnsaved, openLine, select, unchecked } from "./page.js";
 import { sort } from "./career.js";
 import { jobOf, jobView, jobsGroup } from "./job.js";
 import { versionsView } from "./versions.js";
+import { planGroups, strangerGroup } from "./whole.js";
 
 const KINDS = { name: "Your name", section: "Section", entry: "Employer, school or project", role: "Role", bullet: "Bullet point", text: "Text" };
 const isHeading = line => ["section", "entry", "role", "name"].includes(line.kind);
@@ -251,7 +252,7 @@ function overview() {
       unsure.length ? group("unsure", "Check if this is true", unsure.length, hint("The AI added this, and your cards do not say it."),
         unsure.map(line => lineLink(line, line.unsure.join(" · ")))) : null,
       lost.length ? group("lost", "Not on the page yet", lost.length, lost.map(line => lineLink(line, KINDS[line.kind]))) : null,
-      changed, found(cv.review), jobsGroup(),
+      changed, planGroups(), found(cv.review), jobsGroup(), strangerGroup(),
       remarks.length ? group("checks", "Quick checks", remarks.length, remarks.map(line => lineLink(line, line.checks.join(" ")))) : null),
     hint("Click a line on the page to change it. A coloured line beside the page means that there is something to look at."),
     el("div", { className: "groups" },

@@ -155,6 +155,26 @@ def create_app(studio: Studio, port: int) -> FastAPI:
         studio.suggest(start, old, ask)
         return studio.state()
 
+    @app.post("/api/stranger")
+    def look_as_a_stranger() -> dict[str, Any]:
+        studio.whole.look()
+        return studio.state()
+
+    @app.post("/api/plan")
+    def rework(aim: Annotated[str, Body(embed=True)]) -> dict[str, Any]:
+        studio.whole.rework(aim)
+        return studio.state()
+
+    @app.post("/api/plan/use")
+    def use_plan(proposals: Annotated[list[str], Body(embed=True)]) -> dict[str, Any]:
+        studio.whole.use(proposals)
+        return studio.state()
+
+    @app.post("/api/plan/skip")
+    def skip_plan(item: Annotated[str, Body(embed=True)]) -> dict[str, Any]:
+        studio.whole.skip(item)
+        return studio.state()
+
     @app.post("/api/job/rewrite")
     def rewrite_job(start: Number, old: Text) -> dict[str, Any]:
         studio.jobs.rewrite(start, old)
@@ -203,6 +223,11 @@ def create_app(studio: Studio, port: int) -> FastAPI:
     @app.post("/api/interview/prepare")
     def prepare() -> dict[str, Any]:
         studio.prepare()
+        return studio.state()
+
+    @app.post("/api/interview/practise")
+    def practise(question: Text, answer: Text) -> dict[str, Any]:
+        studio.practise(question, answer)
         return studio.state()
 
     @app.post("/api/update/use")
@@ -284,6 +309,18 @@ def create_app(studio: Studio, port: int) -> FastAPI:
     def set_status(vacancy: Text, status: Text) -> dict[str, Any]:
         studio.set_status(vacancy, status)
         return studio.state()
+
+    @app.post("/api/vacancy/next")
+    def set_next(vacancy: Text, text: Text, date: Text) -> dict[str, Any]:
+        studio.vacancies.set_next(vacancy, text, date)
+        return studio.state()
+
+    @app.get("/sent/{vacancy}/{kind}.pdf")
+    def sent(vacancy: str, kind: str) -> Response:
+        path = studio.vacancies.sent_path(studio.vacancies.cv_path(vacancy), kind)
+        if not path.exists():
+            return Response("There is no copy of this.", status_code=404)
+        return FileResponse(path, media_type="application/pdf")
 
     @app.post("/api/vacancy/delete")
     def remove_vacancy(vacancy: Annotated[str, Body(embed=True)]) -> dict[str, Any]:

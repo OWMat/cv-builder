@@ -24,6 +24,55 @@ LONG = 230  # characters; about two and a half lines on paper
 REPEATED = 3
 
 
+# Names of tools and ways of working, that a vacancy can also start a line with or write small.
+TOOLS = re.compile(
+    r"\b(python|java|scala|sql|spark|pyspark|dbt|airflow|kafka|docker|kubernetes|terraform|git"
+    r"|github|azure|aws|gcp|databricks|snowflake|bigquery|redshift|synapse|fabric|power bi|tableau"
+    r"|looker|qlik|excel|sas|spss|pandas|pytorch|tensorflow|jira|confluence|scrum|agile|kanban"
+    r"|typescript|javascript|react|django|fastapi|linux|sap|salesforce|figma)\b",
+    re.IGNORECASE,
+)
+MOST_WORDS = 10
+
+
+def missing_words(vacancy: str, cv: str) -> list[str]:
+    """Names in a vacancy that a CV does not have, such as tools, laws and certificates.
+
+    A name has a capital inside a sentence, or a capital or number further on in the word. This is a
+    rough guess that costs nothing, so the page only shows it.
+    """
+    title, _, text = vacancy.partition("\n")
+    counted: Counter[str] = Counter()
+    shown: dict[str, str] = {}
+    for sentence in re.split(r"[.!?:;]\s|\n", text):
+        names = [found[0] for found in TOOLS.finditer(sentence)]
+        is_first = True
+        for part in re.split(r"[,()/|&]|\s[-–]\s", sentence.lstrip(" -*•#")):
+            run: list[str] = []
+            for word in [*part.split(), ""]:
+                word = word.strip(".,;:!?'\"“”*")
+                is_name = bool(re.search(r"[A-Z]", word[1:])) or (
+                    word[:1].isupper() and len(word) > 1 and not is_first
+                )
+                if is_name or (run and word.isdigit()):
+                    run.append(word)
+                elif run:
+                    names.append(" ".join(run))
+                    run = []
+                is_first = is_first and not word
+        for name in {name.lower(): name for name in names}.values():
+            counted[name.lower()] += 1
+            shown.setdefault(name.lower(), name)
+    have = f"{title}\n{cv}".lower()
+    new = [name for name, _ in counted.most_common() if not _has(have, name)]
+    whole = [name for name in new if not any(name != other and _has(other, name) for other in new)]
+    return [shown[name] for name in whole[:MOST_WORDS]]
+
+
+def _has(text: str, name: str) -> bool:
+    return bool(re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text))
+
+
 def _plain(text: str) -> str:
     return text.replace("*", "").strip()
 

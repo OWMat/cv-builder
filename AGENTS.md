@@ -18,6 +18,7 @@ friends who clone it.
   only for the main button and for what is chosen or needs attention, so it does not compete with the colour of the
   CV. New functions go in a row that opens (`group` in `core.js`), not in a longer page.
 - A CV for a vacancy that was sent never changes by itself, and gets no more proposals from the general CV.
+- The reader under "What a stranger sees" never gets the cards. A recruiter does not have them either.
 - A template is one Typst file in `assets/templates/`. Wrap every line in `spot`, so it can be clicked, and change no text:
   recruitment software has to find it in the PDF.
 

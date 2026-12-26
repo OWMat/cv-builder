@@ -1,6 +1,7 @@
 """What the app knows about a career: the cards, and the notes that still have to be sorted."""
 
 import threading
+import time
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -28,7 +29,14 @@ class Career:
         """The cards and the open notes."""
         with self.lock:
             notes = [asdict(note) for note in self.inbox.notes()]
-            return {"kinds": KINDS, "cards": self.knowledge.for_page(), "notes": notes}
+            cards = self.knowledge.for_page()
+            return {"kinds": KINDS, "cards": cards, "notes": notes, "quietDays": self._quiet_days()}
+
+    def _quiet_days(self) -> int:
+        """How many days ago something was last written down."""
+        folders = (self.knowledge.folder, self.inbox.folder, self.inbox.folder / "done")
+        written = [p.stat().st_mtime for f in folders for p in f.glob("*.*") if p.is_file()]
+        return int((time.time() - max(written)) // 86_400) if written else 0
 
     def add_file(self, name: str, content: bytes) -> Note:
         """Put the text of a file in the inbox."""

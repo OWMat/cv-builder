@@ -5,6 +5,7 @@ The CV stays plain Markdown. Everything around it lives in files with the same n
 - `<cv>.studio.json`: options, requests and points to check, matched on the text of the line
 - `<cv>.review.json`: the last review
 - `<cv>.jobs.json`: better lines and questions per job
+- `<cv>.stranger.json` and `<cv>.plan.json`: what the AI says about the whole CV
 - `<cv>.design.json`: the look
 - `<cv>.built.json`: which text and look the PDF of a vacancy has
 """
@@ -42,6 +43,7 @@ from cvbuilder.render import Place, Rendered, thumbnail
 from cvbuilder.updates import short_id
 from cvbuilder.vacancies import STATUSES, Vacancies, vacancy_text
 from cvbuilder.versions import TRANSLATION, Versions
+from cvbuilder.whole import Whole
 from cvbuilder.word import to_word
 
 Entry = dict[str, Any]
@@ -83,6 +85,7 @@ class Studio:
         self.knowledge, self.inbox = self.career.knowledge, self.career.inbox
         self.versions = Versions(self, personal)
         self.jobs = Jobs(self)
+        self.whole = Whole(self)
         self.group = ""  # while several changes count as one
         self.histories: dict[Path, list[Step]] = {}  # what can be undone, per CV
         self.built = ""  # the text of the CV that the pages show
@@ -147,6 +150,7 @@ class Studio:
                 "preparation": self._preparation(),
                 "versions": self.versions.state(),
                 "jobs": self.jobs.state(current),
+                "whole": self.whole.state(current),
                 "lines": found,
                 "warnings": self.warnings,
                 "review": review,
@@ -330,8 +334,25 @@ class Studio:
                 own_photo.unlink(missing_ok=True)
             elif not was_sent and load_design(cv_path).photo and self.photo_path.exists():
                 shutil.copy(self.photo_path, own_photo)
+            if status not in ("writing", "closed") and not was_sent:
+                self._keep_what_is_sent(cv_path)
+                self.vacancies.remember_sent(vacancy)
             if vacancy == self.vacancy and was_sent != is_sent:
                 self._rebuild()
+
+    def _keep_what_is_sent(self, cv_path: Path) -> None:
+        """Copy the PDFs that go to the employer, so you can always see what they have."""
+        own_photo = cv_path.with_name(PHOTO)
+        photo = own_photo if own_photo.exists() else self.photo_path
+        made = {"cv": build(cv_path, photo, keep=True)[1]}
+        if letter := self._letter_text(cv_path):
+            made["letter"] = build_letter(cv_path, letter, keep=True)[1]
+        for kind in ("cv", "letter"):
+            path = self.vacancies.sent_path(cv_path, kind)
+            path.unlink(missing_ok=True)
+            if kind in made:
+                path.parent.mkdir(exist_ok=True)
+                path.write_bytes(made[kind].pdf)
 
     def remove_vacancy(self, vacancy: str) -> str:
         """Put a vacancy away, with its CV and letter. Gives the name to put it back with."""
@@ -408,16 +429,16 @@ class Studio:
                     "reason": addition.reason,
                     "guesses": addition.guesses,
                     "below": found[addition.below].text,
-                    "instead": self._text_at(found, addition.instead_of),
+                    "instead": self.text_at(found, addition.instead_of),
                 }
                 for addition in result.additions
-                if addition.text and self._text_at(found, addition.below)
+                if addition.text and self.text_at(found, addition.below)
             ]
             _write_json(self._beside(cv_path, "review"), review)
             _write_json(self._beside(cv_path, "studio"), entries)
 
     @staticmethod
-    def _text_at(found: list[lines.Line], number: int) -> str:
+    def text_at(found: list[lines.Line], number: int) -> str:
         """The text of a line that the AI points at. It cannot point at the contact details."""
         known = assistant.header_size(found) <= number < len(found)
         return found[number].text if known else ""
@@ -429,7 +450,7 @@ class Studio:
         with self.lock:
             markdown, entries = self.load()
             addition = self._addition(addition_id)
-            weaker = self._line_now(markdown, entries, addition["instead"])
+            weaker = self.line_now(markdown, entries, addition["instead"])
             if weaker:
                 self._entry(entries, weaker.text)["options"].append(
                     self._option(addition["text"], addition["reason"], addition["guesses"])
@@ -437,10 +458,10 @@ class Studio:
                 _write_json(self._beside(self.cv_path, "studio"), entries)
                 self.change(weaker.start, weaker.text, addition["text"])
                 return
-            above = self._line_now(markdown, entries, addition["below"])
+            above = self.line_now(markdown, entries, addition["below"])
             if above is None:
                 raise ValueError("the line that this one belongs below is gone")
-            kind = "text" if self._is_text_below(markdown, above) else "bullet"
+            kind = "text" if self.is_text_below(markdown, above) else "bullet"
             self._entry(entries, addition["text"])["unsure"] = list(addition["guesses"])
             added = lines.insert(markdown, above.start, above.text, kind, addition["text"])
             self._save(markdown, added, entries)
@@ -458,14 +479,14 @@ class Studio:
             return addition
         raise ValueError("this idea is not there any more")
 
-    def _line_now(self, markdown: str, entries: list[Entry], text: str) -> lines.Line | None:
+    def line_now(self, markdown: str, entries: list[Entry], text: str) -> lines.Line | None:
         """A line that may have another wording since the review."""
         entry = next((e for e in entries if text and text in self._texts(e)), None)
         texts = [text, entry["line"]] if entry else [text]
         return next((line for line in lines.read(markdown) if line.text in texts), None)
 
     @staticmethod
-    def _is_text_below(markdown: str, above: lines.Line) -> bool:
+    def is_text_below(markdown: str, above: lines.Line) -> bool:
         """Whether a section has plain text in it, such as a list of skills."""
         found = lines.read(markdown)
         below = found[found.index(above) + 1 :]
@@ -573,6 +594,25 @@ class Studio:
         saved = {"by": model.label, "questions": [q.model_dump() for q in questions]}
         with self.lock:
             _write_json(self._beside(cv_path, "interview"), saved)
+
+    def practise(self, question: str, answer: str) -> None:
+        """Let the AI react to an answer that the user would give in the interview."""
+        self.ai.ready("review")
+        if not answer.strip():
+            raise ValueError("the answer is empty")
+        with self.lock:
+            cv_path = self.cv_path
+            found = lines.read(self.load()[0])
+            text = without_contact(answer.strip(), self.owner())
+        vacancy = vacancy_text(cv_path)
+        said = assistant.feedback(self.ai, self.knowledge, found, vacancy, question, text)
+        path = self._beside(cv_path, "interview")
+        with self.lock:
+            saved = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+            for asked in saved.get("questions", []):
+                if asked["question"] == question:
+                    asked["feedback"] = said.model_dump()
+            _write_json(path, {"by": "", "questions": []} | saved)
 
     def _preparation(self) -> dict[str, Any]:
         path = self._beside(self.cv_path, "interview")

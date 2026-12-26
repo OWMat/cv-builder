@@ -71,6 +71,27 @@ class Vacancies:
         folder = self.cv_path(name).parent
         self._save_info(folder, _read_json(folder / INFO) | {"status": status})
 
+    def set_next(self, name: str, text: str, day: str) -> None:
+        """Remember what to do next for an application, and when. Without a text, nothing."""
+        if day:
+            date.fromisoformat(day)
+        folder, text = self.cv_path(name).parent, " ".join(text.split())
+        step = {"text": text, "date": day} if text else None
+        self._save_info(folder, _read_json(folder / INFO) | {"next": step})
+
+    @staticmethod
+    def sent_path(cv_path: Path, kind: str) -> Path:
+        """The copy of the "cv" or "letter" that went to the employer."""
+        if kind not in ("cv", "letter"):
+            raise ValueError("this file does not exist")
+        return cv_path.with_name("sent") / f"{kind}.pdf"
+
+    def remember_sent(self, name: str) -> None:
+        """Write down that the CV was sent today."""
+        folder = self.cv_path(name).parent
+        today = date.today().isoformat()
+        self._save_info(folder, _read_json(folder / INFO) | {"sent": today})
+
     def is_sent(self, name: str) -> bool:
         """Whether the employer has this CV, so it should stay as it is."""
         return self.info(name).get("status", "writing") != "writing"
@@ -112,6 +133,9 @@ class Vacancies:
             "added": info.get("added", ""),
             "matches": {match: matches.count(match) for match in ("strong", "partly", "missing")},
             "letter": (folder / "letter.md").exists(),
+            "next": info.get("next"),
+            "sent": info.get("sent", ""),
+            "sentLetter": (folder / "sent" / "letter.pdf").exists(),
         }
 
     @staticmethod

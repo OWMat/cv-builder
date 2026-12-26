@@ -1,6 +1,6 @@
 // The list of vacancies: how far each application is.
 
-import { $, app, call, change, clearText, drafts, el, group, hint, iconButton, jobAndEmployer, keepText, matchBar, onShow, redraw, run, view } from "./core.js";
+import { $, app, button, call, change, clearText, drafts, editing, el, field, focusOn, group, hint, iconButton, jobAndEmployer, keepText, matchBar, onShow, redraw, row, run, show, view } from "./core.js";
 
 const open = async vacancy => {
   app.selected = null;
@@ -16,20 +16,43 @@ const remove = (vacancy, title) => run(async () => {
 
 const move = (vacancy, status) => change("/api/vacancy/status", { vacancy, status });
 
-function vacancyCard({ id, title, status, added, matches, letter }) {
+const shortDate = day => new Date(`${day}T00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+const today = () => new Date().toLocaleDateString("sv");  // Sweden writes a date as 2026-12-31
+const isDue = ({ next, status }) => status !== "closed" && Boolean(next?.date) && next.date <= today();
+
+/** What to do next for this application, and when. */
+function nextStep({ id, next, status }) {
+  const key = `next:${id}`;
+  const close = () => { editing.delete(key); drafts.delete(`${key}:text`); drafts.delete(`${key}:date`); };
+  if (!editing.has(key)) {
+    if (!next && status === "closed") return null;
+    const label = next ? [next.date && shortDate(next.date), next.text].filter(Boolean).join(": ") : "Add a next step";
+    return el("button", { type: "button", className: `next${isDue({ next, status }) ? " due" : ""}`, textContent: label, title: next ? "Change this" : "",
+      onclick: () => { editing.add(key); show(); focusOn(`${key}:text`); } });
+  }
+  const text = field("input", `${key}:text`, next?.text ?? "", { placeholder: "Such as: call the recruiter", ariaLabel: "Next step" });
+  const day = field("input", `${key}:date`, next?.date ?? "", { type: "date", ariaLabel: "When" });
+  const save = (words, date) => run(async () => { app.cv = await call("/api/vacancy/next", { vacancy: id, text: words, date }); close(); });
+  text.onkeydown = event => { if (event.key === "Enter") save(text.value, day.value); if (event.key === "Escape") { close(); show(); } };
+  return el("div", { className: "fields" }, text, day, row(button("Save", () => save(text.value, day.value), "main"),
+    next ? button("Done", () => save("", ""), "") : null, button("Cancel", () => { close(); show(); }, "quiet")));
+}
+
+function vacancyCard(vacancy) {
+  const { id, title, status, added, sent, matches, letter } = vacancy;
   const choice = el("select", { ariaLabel: `Status of ${title}`, data: { key: `status:${id}` } },
     Object.entries(app.cv.statuses).map(([value, textContent]) => el("option", { value, textContent })));
   choice.value = status;
   choice.onchange = () => move(id, choice.value);
   const waiting = app.cv.versions.waiting.find(other => other.id === id)?.count;
   const [job, employer] = jobAndEmployer(title);
-  const facts = [employer, added && `Added ${new Date(added).toLocaleDateString(undefined, { day: "numeric", month: "short" })}`, letter && "with a letter"];
-  const card = el("article", { className: "vacancy", draggable: true },
+  const facts = [employer, sent ? `Sent ${shortDate(sent)}` : added && `Added ${shortDate(added)}`, letter && "with a letter"];
+  const card = el("article", { className: "vacancy", draggable: !editing.has(`next:${id}`) },
     el("button", { type: "button", className: "title", onclick: () => open(id) }, el("strong", { textContent: job }),
       el("small", { textContent: facts.filter(Boolean).join(" · ") })),
     matchBar(matches) ?? el("small", { textContent: "Not compared yet" }),
     waiting ? el("small", { className: "note", textContent: `${waiting} ${waiting === 1 ? "line" : "lines"} changed in your general CV` }) : null,
-    el("div", { className: "foot" }, choice, iconButton("remove", `Remove ${title}`, () => remove(id, title), "danger")));
+    nextStep(vacancy), el("div", { className: "foot" }, choice, iconButton("remove", `Remove ${title}`, () => remove(id, title), "danger")));
   card.ondragstart = event => event.dataTransfer.setData("text/plain", id);
   return card;
 }
@@ -59,6 +82,10 @@ onShow(() => {
     hint("Drag a vacancy to another column, or choose its status on the card. Removed vacancies go to the folder personal/vacancies/deleted.")]
     : el("p", { textContent: "Paste a vacancy to get a CV of its own for that job. The AI compares the two, and can write a letter with it." }));
   if (!app.cv.vacancies.length) $("vacancy").hidden = false;
+  const due = app.cv.vacancies.filter(isDue).length;
+  $("due").hidden = !due;
+  $("due").textContent = due;
+  $("due").title = `${due} to do today`;
   $("no-vacancy").hidden = !app.cv.vacancies.length;
   const { exists, original, language } = app.cv.versions.translation;
   $("start-from").hidden = !exists;

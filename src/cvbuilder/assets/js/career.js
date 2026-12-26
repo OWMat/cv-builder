@@ -139,6 +139,9 @@ onShow(() => {
   $("to-sort").hidden = !count;
   $("to-sort").textContent = count;
   $("to-sort").title = `${count} to sort`;
+  const weeks = Math.floor(app.know.quietDays / 7);
+  $("quiet").hidden = weeks < 4;
+  $("quiet").textContent = `You last wrote something down ${weeks} weeks ago. What did you finish since then, and what changed because of it?`;
   $("ask-me").disabled = !app.cv.ai || busy.has("interview");
   redraw($("talk"), talkButton("thought"));
   $("to-phone").hidden = Boolean(app.cv.phone);

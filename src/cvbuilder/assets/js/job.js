@@ -1,6 +1,6 @@
 // One job as a whole: better lines that belong together, and questions about what is missing.
 
-import { app, busy, button, call, change, drafts, el, field, group, guessed, highlight, hint, plain, row, run, undoable } from "./core.js";
+import { app, busy, button, call, change, drafts, el, field, group, guessed, highlight, hint, plain, row, run, show, undoable } from "./core.js";
 import { select } from "./page.js";
 import { talkButton } from "./talk.js";
 import { changes } from "./versions.js";
@@ -17,16 +17,17 @@ const WORDS = {
   change: ["Use this", "Keep the old text", "Line changed"],
   new: ["Add", "Leave it out", "Line added"],
   drop: ["Remove this line", "Keep it", "Line removed"],
+  first: ["Move it up", "Leave it there", "Line moved"],
 };
 
-function proposalCard(job, { id, kind, line, text, reason, guesses }) {
-  const [use, keep, done] = WORDS[kind];
-  const label = { change: null, new: "New line", drop: "Better without this line" }[kind];
+/** One proposal of the AI. `use` gets what to say when it is done. */
+export function proposalCard({ kind, line, text, reason, guesses }, use, skip) {
+  const [yes, no, done] = WORDS[kind];
+  const label = { change: null, new: "New line", drop: "Better without this line", first: "Put this first" }[kind];
   return el("div", { className: "card" }, label ? el("span", { className: "angle", textContent: label }) : null,
-    el("p", {}, kind === "change" ? changes(line, text) : kind === "drop" ? el("del", { textContent: plain(line) }) : highlight(plain(text), guesses, "mark")),
+    el("p", {}, kind === "change" ? changes(line, text) : kind === "drop" ? el("del", { textContent: plain(line) }) : kind === "first" ? plain(line) : highlight(plain(text), guesses, "mark")),
     el("small", { textContent: reason }), guessed(guesses),
-    row(button(use, () => change("/api/job/use", { heading: job.text, proposals: [id] }, undoable(done)), kind === "drop" ? "" : "main"),
-      button(keep, () => change("/api/job/skip", { heading: job.text, item: id }), "quiet")));
+    row(button(yes, () => use(done), kind === "drop" ? "" : "main"), button(no, skip, "quiet")));
 }
 
 function questionCard(job, { question, why }) {
@@ -55,8 +56,21 @@ export function jobView(job) {
       proposals.length > 1 ? button(`Use all ${proposals.length}`, () => change("/api/job/use", { heading: job.text, proposals: proposals.map(({ id }) => id) },
         undoable(`${proposals.length} lines changed`))) : null),
     questions.length ? [el("h3", { textContent: "Your answer would make it stronger" }), questions.map(question => questionCard(job, question))] : null,
-    proposals.length ? [el("h3", { textContent: "Better lines" }), proposals.map(proposal => proposalCard(job, proposal))] : null,
+    proposals.length ? [el("h3", { textContent: "Better lines" }), proposals.map(proposal => proposalCard(proposal,
+      done => change("/api/job/use", { heading: job.text, proposals: [proposal.id] }, undoable(done)),
+      () => change("/api/job/skip", { heading: job.text, item: proposal.id })))] : null,
     by && !proposals.length && !questions.length && !fresh ? hint("There is nothing left to choose here.") : null);
+}
+
+/** Rewrite the jobs that were not done yet, one by one. A job that fails stops the rest. */
+async function rewriteAll(jobs) {
+  busy.set("jobs", "Rewriting your jobs…");
+  for (const job of jobs) {
+    await rewrite(job);
+    if (app.message) break;
+  }
+  busy.delete("jobs");
+  show();
 }
 
 /** All jobs, for the overview. */
@@ -66,6 +80,8 @@ export function jobsGroup() {
   const open = jobs.reduce((sum, { proposals, questions }) => sum + proposals.length + questions.length, 0);
   const says = ({ proposals, questions, by }) => [proposals.length && `${proposals.length} better ${proposals.length === 1 ? "line" : "lines"}`,
     questions.length && `${questions.length} ${questions.length === 1 ? "question" : "questions"} for you`].filter(Boolean).join(", ") || (by ? "Done" : "Not rewritten yet");
+  const todo = jobs.filter(({ by }) => !by);
   return group("jobs", "Rewrite a whole job", open, jobs.map(job => el("button", { type: "button", className: "link-row",
-    onclick: () => select(lines.find(line => line.start === job.start)) }, el("span", { textContent: shortName(job) }), el("small", { textContent: says(job) }))));
+    onclick: () => select(lines.find(line => line.start === job.start)) }, el("span", { textContent: shortName(job) }), el("small", { textContent: says(job) }))),
+    todo.length > 1 ? row(button(`Rewrite all ${todo.length}`, () => rewriteAll(todo), "", { disabled: busy.size > 0 || !app.cv.ai })) : null);
 }

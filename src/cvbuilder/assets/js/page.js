@@ -83,6 +83,14 @@ onShow(() => {
   $("pdf").href = isLetter ? "/letter.pdf" : "/cv.pdf";
   $("pdf").firstChild.data = isLetter ? "Letter as PDF" : "PDF";
   $("word").hidden = $("copy").hidden = isLetter;
+  const sent = cv.vacancies.find(({ id }) => id === cv.vacancy);
+  $("sent-cv").hidden = !sent?.sent;
+  $("sent-letter").hidden = !sent?.sent || !sent.sentLetter;
+  if (sent?.sent) {
+    $("sent-cv").href = `/sent/${sent.id}/cv.pdf`;
+    $("sent-letter").href = `/sent/${sent.id}/letter.pdf`;
+    $("sent-cv").firstChild.data = `What you sent on ${new Date(`${sent.sent}T00:00`).toLocaleDateString(undefined, { day: "numeric", month: "long" })}`;
+  }
   const guesses = isLetter ? cv.letter.guesses.length : unchecked().length;
   $("unchecked").hidden = !guesses;
   $("unchecked").firstChild.data = `Check ${guesses} ${isLetter ? "guess" : "line"}${guesses === 1 ? "" : isLetter ? "es" : "s"} first`;

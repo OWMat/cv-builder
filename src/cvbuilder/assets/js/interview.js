@@ -1,7 +1,8 @@
 // Questions to expect in the interview for the vacancy that is open.
 
-import { $, app, busy, button, call, el, guessed, highlight, hint, onShow, redraw, row, run, show, view } from "./core.js";
-import { answerBox } from "./career.js";
+import { $, app, busy, button, call, drafts, el, field, guessed, highlight, hint, onShow, redraw, row, run, show, view } from "./core.js";
+import { addNote } from "./career.js";
+import { talkButton } from "./talk.js";
 
 /** Show a card on the Career screen. */
 function openCard(card) {
@@ -10,13 +11,27 @@ function openCard(card) {
   show();
 }
 
-function questionView({ question, why, weak_point: isWeak, card: id, answer, guesses }, position) {
+function questionView({ question, why, weak_point: isWeak, card: id, answer, guesses, feedback }, position) {
   const card = app.know.cards.find(card => card.id === id);
   return el("details", { className: "item", data: { key: `prepare:${app.cv.vacancy}:${position}` } },
     el("summary", {}, question, isWeak ? el("span", { className: "badge", textContent: "weak point" }) : null),
     hint(why), el("p", {}, highlight(answer, guesses, "mark")), guessed(guesses),
-    card ? row(button(`Your card: ${card.title}`, () => openCard(card), "pill")) : [hint("None of your cards answers this yet. Tell the app what happened, and it goes into your cards."),
-      answerBox(`prepared:${app.cv.vacancy}:${position}`, question, "interview")]);
+    card ? row(button(`Your card: ${card.title}`, () => openCard(card), "pill")) : hint("None of your cards answers this yet. Save your answer as a note, and it goes into your cards."),
+    practice(question, feedback, `prepared:${app.cv.vacancy}:${position}`));
+}
+
+/** Say your answer out loud or type it, and hear what an interviewer would think. */
+function practice(question, feedback, key) {
+  const working = busy.has(key);
+  const box = field("textarea", key, "", { rows: 3, placeholder: "Practise your answer", ariaLabel: `Your answer to: ${question}` });
+  const ask = () => box.value.trim() && run(async () => { app.cv = await call("/api/interview/practise", { question, answer: box.value }); }, key, "Listening to your answer…");
+  const save = async () => {
+    const text = `Question: ${question}\nAnswer: ${box.value}`;
+    if (box.value.trim() && await addNote(() => call("/api/note", { text, source: "interview" }))) { drafts.delete(key); show(); }
+  };
+  return [box, row(button(working ? "Listening…" : "Get feedback", ask, "main", { disabled: working || !app.cv.ai }), talkButton(key), button("Save as a note", save, "quiet")),
+    feedback ? el("div", { className: "note-box" }, feedback.good ? el("p", { textContent: feedback.good }) : null, el("p", {}, el("strong", { textContent: "Better: " }), feedback.better),
+      el("p", {}, el("strong", { textContent: "They may ask next: " }), feedback.follow_up)) : null];
 }
 
 function interviewView({ questions, by }) {
