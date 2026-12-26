@@ -71,3 +71,19 @@ answer are guesses, but it sometimes forgets one. That is why the app also check
 your cards or your CV.
 
 You can run the tests with `uv run pytest`.
+
+## How I check if the advice is good
+
+The tests check the code, but they do not say if a CV gets better. For that there is a small exam in `evals/`. It has six
+short CVs, each with two lines that say the same and a strong fact that is only in the cards. The app improves the CV.
+Then the code counts whether it found that fact and joined those two lines. Another AI model looks for claims that are
+not in the cards and not marked as a guess. It also chooses between the old and the new text, without knowing which is
+which and in both orders.
+
+The first time, on 26 December 2026, Claude Opus 5.6 passed every check in all six cases, and Claude Sonnet 5.6 preferred
+the new text every time. That mostly tells me that the exam is still too easy: six cases are few, and both models come
+from the same company. No person has checked the choices of the second model yet either. I also had to
+correct one check after that run, because it counted a good answer as wrong.
+
+`uv run python -m evals` runs the exam, which takes about 30 AI requests. With `uv run python -m evals --judge` you
+choose between the texts yourself, and then it shows how often you and the second model agree.

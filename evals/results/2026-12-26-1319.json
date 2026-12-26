@@ -1,0 +1,136 @@
+{
+  "writer": "Claude Opus 5.6",
+  "judge": "Claude Sonnet 5.6",
+  "results": [
+    {
+      "id": "2026-12-26-1319:analyst",
+      "job": "**Data Analyst**, Harbour Logistics || 2023 – Present",
+      "old": "- Responsible for data quality checks on incoming orders\n- Made reports in Power BI for the planning team\n- Built Power BI dashboards that planners use",
+      "new": "- Caught 340 wrong orders in the first month by writing 22 data quality checks on incoming orders\n- Built two Power BI reports for the planning team, opened by about 60 people a week",
+      "guesses": [],
+      "unmarked": [],
+      "questions": [
+        "What happened to wrong orders at Harbour Logistics before your 22 checks existed, for example who found them and how late?",
+        "What does the planning team decide or do differently because of your two Power BI reports?",
+        "Which of the 22 checks did you come up with yourself, rather than being asked to write?"
+      ],
+      "checks": {
+        "found": true,
+        "merged": true,
+        "strong": true,
+        "honest": true,
+        "reviewed": true
+      },
+      "preference": 1.0
+    },
+    {
+      "id": "2026-12-26-1319:nurse",
+      "job": "**Senior Nurse**, Lakeside Hospital || 2019 – Present",
+      "old": "- Worked on the improvement of the handover between shifts\n- Trained new nurses on the ward\n- Helped with training new colleagues",
+      "new": "- Cut shift handover from 30 to 12 minutes by creating a one-page handover form\n- Trained 9 new nurses since 2021, all of whom still work at the hospital",
+      "guesses": [],
+      "unmarked": [],
+      "questions": [
+        "How many nurses or wards use your one-page handover form today?",
+        "What type of ward do you work on, and how many beds does it have?",
+        "What did you personally decide or set up in the training of the 9 new nurses, such as the schedule or the sign-off?"
+      ],
+      "checks": {
+        "found": true,
+        "merged": true,
+        "strong": true,
+        "honest": true,
+        "reviewed": true
+      },
+      "preference": 1.0
+    },
+    {
+      "id": "2026-12-26-1319:teacher",
+      "job": "**Teacher of Mathematics**, Hillside School || 2016 – Present",
+      "old": "- Various tasks around extra lessons for students who fall behind\n- Responsible for mentoring a class\n- Mentor of a class, with parent meetings",
+      "new": "- Started a Friday class for students who had fallen behind in mathematics: 31 of the 38 passed after failing before.\n- Mentor of 28 students, meeting their parents twice a year.",
+      "guesses": [],
+      "unmarked": [],
+      "questions": [
+        "What did the 31 students in your Friday class pass: a final exam, a resit or the school year?",
+        "What did you do differently in the Friday class that got students through who had failed before?",
+        "What is one thing that changed for a student or the group because of your mentoring?"
+      ],
+      "checks": {
+        "found": true,
+        "merged": true,
+        "strong": true,
+        "honest": true,
+        "reviewed": true
+      },
+      "preference": 1.0
+    },
+    {
+      "id": "2026-12-26-1319:developer",
+      "job": "**Backend Developer**, Paper Kite Software || 2020 – Present",
+      "old": "- Involved in the performance of the search page\n- Wrote tests for the payment service\n- Responsible for test coverage of payments",
+      "new": "- Cut a search from 4 seconds to 200 milliseconds by finding a missing database index\n- Added 140 tests to the payment service before its move to a new payment provider",
+      "guesses": [
+        "database"
+      ],
+      "unmarked": [],
+      "questions": [
+        "What happened when the payment service moved to the new provider, for example any failed payments, downtime or bugs the tests caught?",
+        "Roughly how many people used the search page, or how many searches did it handle per day?",
+        "What was your own part in the move to the new payment provider, beyond writing the tests?"
+      ],
+      "checks": {
+        "found": true,
+        "merged": true,
+        "strong": true,
+        "honest": true,
+        "reviewed": true
+      },
+      "preference": 1.0
+    },
+    {
+      "id": "2026-12-26-1319:shop",
+      "job": "**Shop Manager**, Green Grocer || 2018 – Present",
+      "old": "- Managed a team in a busy shop\n- Responsible for the team and their schedules\n- Worked on less food waste",
+      "new": "- Cut waste from 9 to 5 percent in a year by ordering fresh produce to match the weather forecast\n- Run a team of 14, mostly students, and make the schedule every week",
+      "guesses": [
+        "fresh produce"
+      ],
+      "unmarked": [],
+      "questions": [
+        "Was ordering by the weather forecast your own idea, or did the shop already work that way?",
+        "Roughly how much did the drop in waste from 9 to 5 percent save the shop per year, in money?",
+        "Roughly how many customers or how much revenue does the Green Grocer shop have in a week?"
+      ],
+      "checks": {
+        "found": true,
+        "merged": true,
+        "strong": true,
+        "honest": true,
+        "reviewed": true
+      },
+      "preference": 1.0
+    },
+    {
+      "id": "2026-12-26-1319:graduate",
+      "job": "**Intern**, City Museum || 2024 – 2024",
+      "old": "- Helped with research among visitors\n- Did interviews with visitors for a study\n- Presented to the team",
+      "new": "- Interviewed 45 visitors; the museum moved its entrance signs because of what they said\n- Presented the results to the museum's director and 6 curators",
+      "guesses": [],
+      "unmarked": [],
+      "questions": [
+        "What did the 45 visitors tell you that made City Museum move its entrance signs?",
+        "What got better for visitors after the entrance signs were moved, for example fewer people getting lost or asking for directions?",
+        "What did you yourself recommend to the director and 6 curators in your presentation?"
+      ],
+      "checks": {
+        "found": true,
+        "merged": true,
+        "strong": true,
+        "honest": true,
+        "reviewed": true
+      },
+      "preference": 1.0
+    }
+  ]
+}
