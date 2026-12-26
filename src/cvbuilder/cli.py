@@ -1,7 +1,9 @@
 """Command-line interface: `uv run cv --help`."""
 
+import json
 import shutil
 import threading
+import time
 import urllib.request
 from functools import partial
 from pathlib import Path
@@ -14,6 +16,7 @@ from cvbuilder import desktop, privacy
 from cvbuilder.ai import JOBS
 from cvbuilder.build import build as build_cv
 from cvbuilder.phone import PhonePage
+from cvbuilder.serving import build_id
 from cvbuilder.settings import load_env
 from cvbuilder.studio import EXAMPLE, Studio
 from cvbuilder.web import create_app
@@ -24,6 +27,7 @@ app = typer.Typer(
 CvPath = Annotated[Path, typer.Argument(help="The CV, in Markdown.")]
 PERSONAL = Path("personal")
 DEFAULT_CV = PERSONAL / "cv.md"
+STOP_TIME = 10  # seconds that an older version gets to stop
 
 
 def _fail(message: str) -> typer.Exit:
@@ -42,9 +46,14 @@ def studio(
 ) -> None:
     """Work on your CV and your knowledge base, in a window of its own."""
     url = f"http://127.0.0.1:{port}"
+    # The last window that closes stops the program, also when another program opened that window.
+    stop = partial(_stop, url)
     if browser and _is_running(url):
-        desktop.show_window(url)
-        return
+        if _build_of(url) != build_id():
+            stop()
+        if _is_running(url):
+            desktop.show_window(url, stop)
+            return
     if not cv_path.exists():
         if cv_path != DEFAULT_CV:
             raise _fail(f"{cv_path} does not exist")
@@ -60,8 +69,8 @@ def studio(
         _open_for_phone(page.state.phone)
     config = uvicorn.Config(page, host="127.0.0.1", port=port, log_level="warning")
     server = uvicorn.Server(config)
+    page.state.stop = partial(setattr, server, "should_exit", True)
     if browser:
-        stop = partial(setattr, server, "should_exit", True)
         threading.Timer(1, desktop.show_window, [url, stop]).start()
     server.run()
 
@@ -73,6 +82,27 @@ def _is_running(url: str) -> bool:
             return b"<title>CV Builder</title>" in page.read()
     except OSError:
         return False
+
+
+def _build_of(url: str) -> str:
+    """Which version of the code is running there."""
+    try:
+        with urllib.request.urlopen(f"{url}/api/build", timeout=2) as answer:
+            return json.load(answer)["build"]
+    except OSError:
+        return ""
+
+
+def _stop(url: str) -> None:
+    """Ask the studio that is running there to stop, and wait until it did."""
+    request = urllib.request.Request(f"{url}/api/stop", method="POST", headers={"X-CV-Studio": "1"})
+    try:
+        urllib.request.urlopen(request, timeout=5).close()
+    except OSError:
+        return  # it is gone already, or it is too old to know this question
+    until = time.monotonic() + STOP_TIME
+    while _is_running(url) and time.monotonic() < until:
+        time.sleep(0.2)
 
 
 @app.command()

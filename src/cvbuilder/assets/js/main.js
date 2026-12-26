@@ -41,10 +41,19 @@ document.addEventListener("keydown", event => {
   }
 });
 
+let build = "";  // the version that this page belongs to
+/** After an update, this page starts again by itself. Text that was not saved yet stays. */
+async function isOutdated() {
+  const { build: now } = await call("/api/build");
+  build ||= now;
+  return now !== build;
+}
+
 /** Notes from the phone and edits in other programs show up by themselves. */
 async function refresh() {
   if (busy.size) return;
   try {
+    if (await isOutdated()) return location.reload();
     const found = [await call("/api/state"), await call("/api/knowledge"), await call("/api/settings")];
     if (busy.size || (app.cv && JSON.stringify(found) === JSON.stringify([app.cv, app.know, app.setup]))) return;
     [app.cv, app.know, app.setup] = found;

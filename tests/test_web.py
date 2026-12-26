@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from cvbuilder import serving
 from cvbuilder.phone import PhonePage, create_phone_app, phone_key
 from cvbuilder.studio import Studio
 from cvbuilder.web import create_app
@@ -26,6 +27,36 @@ def test_the_page_and_its_parts_are_served(client: TestClient) -> None:
     assert client.get("/page/0.png").content.startswith(b"\x89PNG")
     assert client.get("/page/9.png").status_code == 404
     assert client.get("/cv.pdf").content.startswith(b"%PDF")
+
+
+def test_a_running_app_keeps_its_own_page_after_an_update(
+    studio: Studio, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    code = tmp_path / "code"
+    (code / "assets" / "js").mkdir(parents=True)
+    script, page = code / "assets" / "js" / "main.js", code / "assets" / "studio.html"
+    script.write_text("old script", encoding="utf-8")
+    page.write_text("old page", encoding="utf-8")
+    monkeypatch.setattr(serving, "CODE", code)
+    monkeypatch.setattr(serving, "ASSETS", code / "assets")
+    client = TestClient(create_app(studio, 8377), base_url=HOST, headers=OURS)
+    before = client.get("/api/build").json()["build"]
+    assert before == serving.build_id()
+    script.write_text("new script", encoding="utf-8")
+    page.write_text("new page", encoding="utf-8")
+    assert client.get("/assets/js/main.js").text == "old script"
+    assert client.get("/").text == "old page"
+    assert client.get("/api/build").json()["build"] == before != serving.build_id()
+
+
+def test_only_the_app_itself_can_stop_the_program(studio: Studio) -> None:
+    app, stopped = create_app(studio, 8377), []
+    app.state.stop = lambda: stopped.append(True)
+    client = TestClient(app, base_url=HOST)
+    assert client.post("/api/stop").status_code == 403
+    assert not stopped
+    client.post("/api/stop", headers=OURS)
+    assert stopped
 
 
 def test_change_add_move_and_undo(client: TestClient, studio: Studio) -> None:

@@ -1,22 +1,18 @@
 """The web server of the studio, which only this computer can reach."""
 
-import mimetypes
 from typing import Annotated, Any
 from urllib.parse import quote
 
 from fastapi import Body, FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
-from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
 from cvbuilder import backup
 from cvbuilder.phone import PhonePage
-from cvbuilder.serving import ASSETS, read_upload
+from cvbuilder.serving import PageFiles, build_id, read_upload
 from cvbuilder.studio import Studio
 
-# Some Windows computers call this plain text, and then the browser refuses to run the scripts.
-mimetypes.add_type("text/javascript", ".js")
 MAX_BACKUP = 200_000_000  # bytes
 WORD = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 Text = Annotated[str, Body()]
@@ -35,7 +31,9 @@ class DesignChoices(BaseModel):
 def create_app(studio: Studio, port: int) -> FastAPI:
     """The app for one studio."""
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-    app.mount("/assets", StaticFiles(directory=ASSETS))
+    files, build = PageFiles(), build_id()
+    app.mount("/assets", files)
+    app.state.stop = lambda: None  # what ends the program; `cv studio` sets it
     phone = app.state.phone = PhonePage(studio, studio.personal, port + 1)
 
     @app.middleware("http")
@@ -56,8 +54,18 @@ def create_app(studio: Studio, port: int) -> FastAPI:
         return JSONResponse({"error": str(error)}, status_code=400)
 
     @app.get("/")
-    def page() -> FileResponse:
-        return FileResponse(ASSETS / "studio.html")
+    def page() -> Response:
+        return files.page("studio.html")
+
+    @app.get("/api/build")
+    def which_build() -> dict[str, str]:
+        return {"build": build}
+
+    @app.post("/api/stop")
+    def stop() -> dict[str, bool]:
+        phone.stop()
+        app.state.stop()
+        return {"stopping": True}
 
     @app.get("/page/{number}.png")
     def image(number: int) -> Response:
