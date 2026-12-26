@@ -75,6 +75,19 @@ def test_cards_and_notes(client: TestClient) -> None:
     assert client.post("/api/note/finish", json={"note": state["added"]}).json()["notes"] == []
 
 
+def test_a_job_can_be_answered_and_skipped(client: TestClient, studio: Studio) -> None:
+    [first, *_] = client.get("/api/state").json()["jobs"]
+    place = {"start": first["start"], "old": first["text"]}
+    assert "API key" in client.post("/api/job/rewrite", json=place).json()["error"]
+    about = {"heading": first["text"], "question": "How many?"}
+    state = client.post("/api/job/answer", json=about | {"answer": "Nine"}).json()
+    assert state["jobs"][0]["fresh"]
+    skipped = client.post("/api/job/skip", json={"heading": first["text"], "item": "x"})
+    assert skipped.status_code == 200
+    used = client.post("/api/job/use", json={"heading": first["text"], "proposals": ["x"]})
+    assert used.status_code == 400
+
+
 def test_a_deleted_card_and_vacancy_come_back(client: TestClient) -> None:
     deleted = client.post("/api/card/delete", json={"card": "tide-tracker"}).json()
     assert deleted["cards"] == []

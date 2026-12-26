@@ -4,6 +4,7 @@ import { $, app, busy, button, call, change, compare, drafts, editing, el, field
   onShow, openGroup, plain, redraw, row, run, show, undoable } from "./core.js";
 import { isUnsaved, openLine, select, unchecked } from "./page.js";
 import { sort } from "./career.js";
+import { jobOf, jobView, jobsGroup } from "./job.js";
 import { versionsView } from "./versions.js";
 
 const KINDS = { name: "Your name", section: "Section", entry: "Employer, school or project", role: "Role", bullet: "Bullet point", text: "Text" };
@@ -160,7 +161,7 @@ function lineView(line) {
     line.tip ? el("p", { className: "note-box", textContent: line.tip }) : null,
     line.tip ? null : line.checks.map(text => el("p", { className: "note-box", textContent: text })),
     line.contact ? hint("The AI never sees your name and contact details.") : null,
-    canAsk(line) ? [asker(line), options(line)] : options(line)];
+    canAsk(line) ? [asker(line), options(line)] : [jobOf(line) ? jobView(jobOf(line)) : null, options(line)]];
 }
 
 // --- The whole CV --------------------------------------------------------------------------------
@@ -250,7 +251,7 @@ function overview() {
       unsure.length ? group("unsure", "Check if this is true", unsure.length, hint("The AI added this, and your cards do not say it."),
         unsure.map(line => lineLink(line, line.unsure.join(" · ")))) : null,
       lost.length ? group("lost", "Not on the page yet", lost.length, lost.map(line => lineLink(line, KINDS[line.kind]))) : null,
-      changed, found(cv.review),
+      changed, found(cv.review), jobsGroup(),
       remarks.length ? group("checks", "Quick checks", remarks.length, remarks.map(line => lineLink(line, line.checks.join(" ")))) : null),
     hint("Click a line on the page to change it. A coloured line beside the page means that there is something to look at."),
     el("div", { className: "groups" },

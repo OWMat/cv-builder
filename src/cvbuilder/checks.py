@@ -61,7 +61,7 @@ def check(lines: list[Line]) -> dict[int, list[str]]:
         if line.kind == "role":
             if dated and "||" not in line.text:
                 found[number].append("This role has no dates.")
-            below = _bullets_below(lines, number)
+            below = bullets_below(lines, number)
             if len(below) > 1 and not any(re.search(r"\d", bullet.text) for bullet in below):
                 found[number].append("No numbers in this role. How many, how often, for how many?")
     return {number: remarks for number, remarks in found.items() if remarks}
@@ -71,7 +71,7 @@ def _opens(line: Line) -> bool:
     return line.kind == "bullet" and bool(_plain(line.text))
 
 
-def _bullets_below(lines: list[Line], number: int) -> list[Line]:
+def bullets_below(lines: list[Line], number: int) -> list[Line]:
     """The bullets that belong to a role."""
     found = []
     for line in lines[number + 1 :]:

@@ -107,6 +107,19 @@ class Review(BaseModel):
     tips: list[Tip]
 
 
+class LineIdea(BaseModel):
+    kind: Literal["change", "new", "drop"]
+    line: int
+    text: str
+    reason: str
+    guesses: list[str]
+
+
+class JobRewrite(BaseModel):
+    lines: list[LineIdea]
+    questions: list["Question"]
+
+
 class Letter(BaseModel):
     text: str
     guesses: list[str]
@@ -165,6 +178,9 @@ class Question(BaseModel):
 
 class Questions(BaseModel):
     questions: list[Question]
+
+
+JobRewrite.model_rebuild()
 
 
 def _normal(number: str) -> str:
@@ -244,6 +260,53 @@ def suggest(
         option.text = " ".join(option.text.split())
         option.guesses = _marked(option.guesses, option.text, known)
     return [option for option in options if option.text]
+
+
+def rewrite_job(
+    ai: AI,
+    knowledge: KnowledgeBase,
+    lines: list[Line],
+    number: int,
+    answers: list[dict[str, str]],
+    vacancy: str = "",
+) -> JobRewrite:
+    """Improve all lines of one job together, and ask for the facts that are missing."""
+    heading = lines[number]
+    parts = [f"<cv>\n{_numbered(lines)}\n</cv>"]
+    if vacancy:
+        parts.append(VACANCY.format(vacancy=vacancy))
+    told = [f"{a['question']}\n{a['answer'] or '(they skipped this one)'}" for a in answers]
+    if told:
+        parts.append(
+            "You asked them about this job before. Their answers are facts, just like the knowledge "
+            "base. Do not ask the same again:\n" + "\n\n".join(told)
+        )
+    parts += [
+        f"""Improve the lines directly below heading [{number}], "{heading.text}", as one whole. A recruiter gives this job
+ten seconds: after that, they should know what this person is good at and believe it.
+- Judge the lines together. Every line should show something else that matters. When two say the same, change one to hold the best of both and drop the other.
+- Give only what should change, in "lines". Leave a good line alone, and do not mention it.
+- "change": "line" is the number of the line, and "text" its new wording. "new": something strong that the
+  knowledge base knows about this job and the CV does not say; "line" is the number of the line it comes below.
+  At most 2. "drop": a line that makes the others weaker, with an empty "text". Drop nothing only because it is short.
+- In "reason", say in one short sentence to the person ("you") what is better now, and be specific.
+- In "questions", ask at most 3 things that they know and you do not, whose answer would make a line clearly
+  stronger: how many, how much faster, who used it, what they decided themselves, what happened before and after.
+  Each question is about one thing on this CV, can be answered in one sentence, and names what it is about. In
+  "why", say in a few words which line gets better. Ask nothing that the knowledge base already answers.
+- For a fact that you ask about, write the line without it. Do not fill in a number that you could ask for.
+The person cannot see the line numbers, so never mention one in a text.""",
+        WRITING,
+        GUESSES,
+    ]
+    answer = ai.ask(_background(knowledge), "\n\n".join(parts), JobRewrite, job="write")
+    said = [a["answer"] for a in answers]
+    known = "\n".join([knowledge.for_ai(), *(line.text for line in lines), *said])
+    for idea in answer.lines:
+        idea.text = "" if idea.kind == "drop" else " ".join(idea.text.split())
+        idea.guesses = _marked(idea.guesses, idea.text, known) if idea.text else []
+    answer.questions = answer.questions[:3]
+    return answer
 
 
 def review(ai: AI, knowledge: KnowledgeBase, lines: list[Line], vacancy: str = "") -> Review:

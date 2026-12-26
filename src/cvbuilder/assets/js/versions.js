@@ -3,7 +3,7 @@
 import { app, busy, button, change, compare, el, group, guessed, hint, plain, run, call, row } from "./core.js";
 
 /** The old text with the changes in it, or the two texts apart when most of it is different. */
-function changes(before, after) {
+export function changes(before, after) {
   const parts = compare(plain(before), plain(after));
   const same = parts.filter(([kind]) => kind === "same").reduce((sum, [, words]) => sum + words.trim().length, 0);
   if (same * 2 < plain(after).length) return [el("small", {}, el("del", { textContent: plain(before) })), plain(after)];

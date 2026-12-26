@@ -66,7 +66,16 @@ function backupView() {
     hint("If you put a backup back, your files get the text from the backup. The app first saves what you have now in the folder personal/backups.")];
 }
 
+const THEMES = { "": "Same as Windows or macOS", light: "Light", dark: "Dark" };
+function themeView() {
+  const now = document.documentElement.style.colorScheme;
+  const choose = theme => { localStorage.setItem("cv-builder:theme", theme); document.documentElement.style.colorScheme = theme; show(); };
+  return row(Object.entries(THEMES).map(([theme, name]) =>
+    button(name, () => choose(theme), "choice", { ariaPressed: String(theme === now), data: { key: `theme:${theme}` } })));
+}
+
 onShow(() => {
+  redraw($("theme"), themeView());
   redraw($("backup"), backupView());
   redraw($("jobs"), app.setup.jobs.map(jobRow));
   const providers = app.setup.providers;

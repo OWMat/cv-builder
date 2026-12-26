@@ -33,6 +33,8 @@ function mark(line) {
   if (busy.has(`ask:${line.text}`)) return ["busy", "Writing options"];
   const latest = line.options.findLast(option => option.round)?.round;
   if (latest && !line.options.some(option => option.text === line.text)) return ["ready", "Options to choose from"];
+  const ideas = app.cv.jobs.find(job => job.start === line.start)?.proposals.length;
+  if (ideas) return ["ready", ideas === 1 ? "A better line" : `${ideas} better lines`];
   return line.tip ? ["ready", "A tip"] : null;
 }
 

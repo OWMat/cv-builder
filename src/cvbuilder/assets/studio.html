@@ -6,6 +6,10 @@
 <title>CV Builder</title>
 <link rel="icon" href="/assets/icon.svg">
 <link rel="stylesheet" href="/assets/studio.css">
+<script>
+  // Before the page is drawn, so a dark screen does not flash white first.
+  document.documentElement.style.colorScheme = localStorage.getItem("cv-builder:theme") ?? "";
+</script>
 </head>
 <body data-view="cv" data-tab="improve">
 <nav class="rail" aria-label="Screens">
@@ -88,6 +92,8 @@
 
 <main class="screen" id="settings">
   <h1>Settings</h1>
+  <h2>Appearance</h2>
+  <div id="theme"></div>
   <h2>AI companies</h2>
   <p class="hint">Keys stay on this computer, in the file <code>.env</code>. The company behind a model reads your cards, your CV
     and the vacancy, but never your private cards, your photo, or the name and contact details at the top of your CV.</p>

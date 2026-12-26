@@ -4,6 +4,7 @@ The CV stays plain Markdown. Everything around it lives in files with the same n
 
 - `<cv>.studio.json`: options, requests and points to check, matched on the text of the line
 - `<cv>.review.json`: the last review
+- `<cv>.jobs.json`: better lines and questions per job
 - `<cv>.design.json`: the look
 - `<cv>.built.json`: which text and look the PDF of a vacancy has
 """
@@ -12,6 +13,8 @@ import json
 import secrets
 import shutil
 import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -32,6 +35,7 @@ from cvbuilder.design import (
 )
 from cvbuilder.document import name_of, parse, to_text
 from cvbuilder.inbox import Note
+from cvbuilder.jobs import Jobs
 from cvbuilder.old_cv import contact_line, to_markdown
 from cvbuilder.privacy import without_contact
 from cvbuilder.render import Place, Rendered, thumbnail
@@ -60,6 +64,7 @@ class Step:
     new: str
     tip: str
     files: dict[Path, str] = field(default_factory=dict)  # other files, as they were
+    group: str = ""  # steps with the same group are taken back together
 
 
 class Studio:
@@ -77,6 +82,8 @@ class Studio:
         self.career = Career(personal, self.ai, self.lock)
         self.knowledge, self.inbox = self.career.knowledge, self.career.inbox
         self.versions = Versions(self, personal)
+        self.jobs = Jobs(self)
+        self.group = ""  # while several changes count as one
         self.histories: dict[Path, list[Step]] = {}  # what can be undone, per CV
         self.built = ""  # the text of the CV that the pages show
         self.pages: list[bytes] = []
@@ -139,6 +146,7 @@ class Studio:
                 "letter": self._letter(),
                 "preparation": self._preparation(),
                 "versions": self.versions.state(),
+                "jobs": self.jobs.state(current),
                 "lines": found,
                 "warnings": self.warnings,
                 "review": review,
@@ -226,21 +234,38 @@ class Studio:
         with self.lock:
             if not self.history:
                 return
-            step = self.history.pop()
-            old, new = step.old, step.new
-            markdown, entries = self.load()
-            if markdown != step.after:
-                self.history.clear()
-                raise ValueError("the CV was changed somewhere else, so there is nothing to undo")
-            if new and new != old:
-                entry = self._entry(entries, new)
-                options = {option["text"]: option for option in entry["options"]}
-                unsure = options[old]["guesses"] if old in options else []
-                entry |= {"line": old, "tip": step.tip, "unsure": unsure}
-            for path, text in step.files.items():
-                path.write_text(text, encoding="utf-8", newline="\n")
-            self._write(step.before, entries)
+            group = self.history[-1].group
+            self._undo_step()
+            while group and self.history and self.history[-1].group == group:
+                self._undo_step()
             self._rebuild()
+
+    @contextmanager
+    def one_change(self) -> Iterator[None]:
+        """Make several changes that one undo takes back. The pages are made once, at the end."""
+        with self.lock:
+            self.group = secrets.token_hex(4)
+            try:
+                yield
+            finally:
+                self.group = ""
+                self._rebuild()
+
+    def _undo_step(self) -> None:
+        step = self.history.pop()
+        old, new = step.old, step.new
+        markdown, entries = self.load()
+        if markdown != step.after:
+            self.history.clear()
+            raise ValueError("the CV was changed somewhere else, so there is nothing to undo")
+        if new and new != old:
+            entry = self._entry(entries, new)
+            options = {option["text"]: option for option in entry["options"]}
+            unsure = options[old]["guesses"] if old in options else []
+            entry |= {"line": old, "tip": step.tip, "unsure": unsure}
+        for path, text in step.files.items():
+            path.write_text(text, encoding="utf-8", newline="\n")
+        self._write(step.before, entries)
 
     def undo_also(self, path: Path, text: str) -> None:
         """Let the undo of the last change put another file back too."""
@@ -637,9 +662,10 @@ class Studio:
         tip: str = "",
     ) -> None:
         """Write a change to the CV, remember it for undo, and show the result."""
-        self.history.append(Step(before, after, old, new, tip))
+        self.history.append(Step(before, after, old, new, tip, group=self.group))
         self._write(after, entries)
-        self._rebuild()
+        if not self.group:
+            self._rebuild()
 
     def _is_sent(self) -> bool:
         return bool(self.vacancy) and self.vacancies.is_sent(self.vacancy)
@@ -697,6 +723,11 @@ class Studio:
             "round": round_id,
             "by": by,
         }
+
+    def wordings_of(self, entries: list[Entry], text: str) -> set[str]:
+        """All wordings of the line that has, or had, this text."""
+        entry = next((e for e in entries if text and text in self._texts(e)), None)
+        return self._texts(entry) if entry else {text}
 
     @staticmethod
     def _texts(entry: Entry) -> set[str]:

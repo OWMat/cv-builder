@@ -155,6 +155,26 @@ def create_app(studio: Studio, port: int) -> FastAPI:
         studio.suggest(start, old, ask)
         return studio.state()
 
+    @app.post("/api/job/rewrite")
+    def rewrite_job(start: Number, old: Text) -> dict[str, Any]:
+        studio.jobs.rewrite(start, old)
+        return studio.state()
+
+    @app.post("/api/job/use")
+    def use_proposals(heading: Text, proposals: Annotated[list[str], Body()]) -> dict[str, Any]:
+        studio.jobs.use(heading, proposals)
+        return studio.state()
+
+    @app.post("/api/job/skip")
+    def skip_proposal(heading: Text, item: Text) -> dict[str, Any]:
+        studio.jobs.skip(heading, item)
+        return studio.state()
+
+    @app.post("/api/job/answer")
+    def answer_question(heading: Text, question: Text, answer: Text) -> dict[str, Any]:
+        studio.jobs.answer(heading, question, answer)
+        return studio.state()
+
     @app.post("/api/review")
     def review() -> dict[str, Any]:
         studio.review()

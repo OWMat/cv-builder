@@ -7,7 +7,8 @@ I hate updating my CV and keeping track of it, so I automated a part of it using
 The app runs on your own computer. You write down what you did at work, and the AI sorts your notes into cards, with
 one card for each subject. You can read and change those cards yourself. When you work on your CV, the AI uses the
 cards to suggest better wording and to point out things you left out. Sometimes it guesses. The app marks those
-guesses, so you can check whether they are true. Nothing changes until you accept it.
+guesses, so you can check whether they are true. It can also look at all lines of one job together, and then it asks you
+for facts that would make them stronger. Nothing changes until you accept it.
 
 You can upload an old CV to start with. You can also paste a vacancy, and then the app makes a copy of your CV for that
 job. The AI compares the copy with the vacancy, and it can write a first version of a cover letter. It can also give you
@@ -15,8 +16,8 @@ the questions that you are likely to get in the interview, and it says which of 
 you change your general CV later, the app shows which lines you can change in the copies too.
 
 The AI can translate your CV from English to Dutch or the other way around. When you change a line in one language, the
-app shows you which line to change in the other one. There are five templates, and you can change the colour and add a
-photo. You can save your CV as a PDF or as a Word file.
+app shows you which line to change in the other one. There are nine templates, and you can change the colour and add a
+photo. You can save your CV as a PDF or as a Word file. The app can be light or dark, which you choose in Settings.
 
 ## How to start the app
 
