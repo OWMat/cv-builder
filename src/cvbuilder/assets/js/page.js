@@ -1,6 +1,6 @@
 // The CV as it will be sent. Every line on it can be clicked.
 
-import { $, app, busy, drafts, el, onShow, openGroup, plain, show, focusOn } from "./core.js";
+import { $, app, busy, drafts, el, jobAndEmployer, onShow, openGroup, plain, redraw, show, focusOn } from "./core.js";
 
 /** The open line: found by its text, or by its place when the text has changed. */
 export function openLine() {
@@ -78,11 +78,7 @@ onShow(() => {
     });
   }
   drawSpots();
-  const { translation } = cv.versions;
-  $("which").replaceChildren(el("option", { value: "", textContent: translation.exists ? `General CV (${translation.original})` : "General CV" }),
-    ...(translation.exists ? [el("option", { value: "translation:", textContent: `General CV (${translation.language})` })] : []),
-    ...cv.vacancies.map(({ id, title }) => el("option", { value: id, textContent: title })));
-  $("which").value = cv.open;
+  drawList();
   $("undo").disabled = !cv.canUndo;
   $("pdf").href = isLetter ? "/letter.pdf" : "/cv.pdf";
   $("pdf").firstChild.data = isLetter ? "Letter as PDF" : "PDF";
@@ -91,6 +87,27 @@ onShow(() => {
   $("unchecked").hidden = !guesses;
   $("unchecked").firstChild.data = `Check ${guesses} ${isLetter ? "guess" : "line"}${guesses === 1 ? "" : isLetter ? "es" : "s"} first`;
 });
+
+/** All CVs: a list beside the page, or a menu above it in a narrow window. */
+function drawList() {
+  const { open, statuses, vacancies, versions: { translation } } = app.cv;
+  const general = translation.exists
+    ? [["", "General CV", translation.original], ["translation:", "General CV", translation.language]] : [["", "General CV", ""]];
+  $("which").replaceChildren(...general.map(([value, name, language]) => el("option", { value, textContent: language ? `${name} (${language})` : name })),
+    ...vacancies.map(({ id, title }) => el("option", { value: id, textContent: title })));
+  $("which").value = open;
+  const choose = id => { $("which").value = id; $("which").onchange(); };
+  const item = (id, name, about, kind, status) => el("button", { type: "button", data: { key: `cv:${id}` }, ariaCurrent: id === open ? "page" : null,
+    title: status, onclick: () => choose(id) }, el("i", { className: `dot ${kind}` }), el("strong", { textContent: name }),
+    about ? el("small", { textContent: about }) : null);
+  // A closed one is only in the list while it is open; the others are on the screen with vacancies.
+  const going = vacancies.filter(({ id, status }) => status !== "closed" || id === open);
+  redraw($("cvs"), el("h2", { textContent: "Your CVs" }), general.map(([id, name, language]) => item(id, name, language, "general", "")),
+    going.map(({ id, title, status }) => {
+      const [job, employer] = jobAndEmployer(title);
+      return item(id, job, [employer, statuses[status]].filter(Boolean).join(" · "), status, title);
+    }));
+}
 
 /** Lines with something that the AI added and nobody confirmed. */
 export const unchecked = () => app.cv.lines.filter(line => line.unsure.length);

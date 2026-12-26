@@ -1,7 +1,7 @@
 // The panel next to the CV: what to improve, or the line that is open.
 
 import { $, app, busy, button, call, change, compare, drafts, editing, el, field, focusOn, group, guessed, highlight, hint, iconButton, matchBar,
-  onShow, openGroup, plain, redraw, row, run, show, undoable } from "./core.js";
+  onShow, plain, redraw, row, run, show, undoable } from "./core.js";
 import { isUnsaved, openLine, select, unchecked } from "./page.js";
 import { sort } from "./career.js";
 import { jobOf, jobView, jobsGroup } from "./job.js";
@@ -122,7 +122,8 @@ const suggest = (line, ask) => run(async () => {
 function asker(line) {
   const key = `ask:${line.text}`;
   const working = busy.has(key), disabled = working || !app.cv.ai;
-  const box = field("input", key, "", { ariaLabel: "What should change?", placeholder: line.tip ? "Or say what should change; empty follows the tip" : "Or say what should change" });
+  const box = field("input", key, "", { ariaLabel: "What should change?", placeholder: "Or say what should change",
+    title: line.tip ? "When this is empty, the AI follows the tip" : "" });
   const ask = text => { drafts.delete(key); suggest(line, text); };
   box.onkeydown = event => { if (event.key === "Enter" && !disabled) ask(box.value); };
   const quick = { Shorter: "Make it shorter.", "More exact": "Make it more exact, with a number or detail from my cards.", Plainer: "Say it in plainer words.",
@@ -216,7 +217,6 @@ function reviewHead({ impression, requirements, by }) {
   const working = busy.has("review");
   const start = () => run(async () => {
     app.cv = await call("/api/review", {});
-    openGroup("impression");
   }, "review", "Reading your CV as a recruiter…");
   const label = vacancy ? "Compare with the vacancy" : "Review my CV";
   const matches = Object.fromEntries(["strong", "partly", "missing"].map(match => [match, requirements.filter(asked => asked.match === match).length]));
@@ -224,16 +224,16 @@ function reviewHead({ impression, requirements, by }) {
     impression ? matchBar(matches) : hint(ai
       ? "The AI reads your CV as a recruiter who also knows your cards. It says what stands out, what is missing, and which lines you could add."
       : "Add an API key in Settings to use the AI."),
+    impression ? el("p", { className: "lead", textContent: impression }) : null,
     row(button(working ? "Reading…" : impression ? "Review again" : label, start, impression ? "" : "main", { disabled: working || !ai }),
       impression && by ? el("small", { textContent: `Last time by ${by}` }) : null));
 }
 
 /** What the review found, as rows that you can open. */
-function found({ impression, requirements, additions }) {
+function found({ requirements, additions }) {
   const names = { strong: "Strong", partly: "Partly", missing: "Missing" };
   const tips = app.cv.lines.filter(hasTip), count = tips.filter(canAsk).length;
-  return [impression ? group("impression", "First impression", 0, el("p", { textContent: impression })) : null,
-    requirements.length ? group("asked", "What they ask for", requirements.length, el("ul", { className: "asked" }, requirements.map(({ requirement, match, explanation }) => el("li", {},
+  return [requirements.length ? group("asked", "What they ask for", requirements.length, el("ul", { className: "asked" }, requirements.map(({ requirement, match, explanation }) => el("li", {},
       el("span", { className: `match ${match}`, textContent: names[match] }), el("span", {}, requirement, el("small", { textContent: explanation })))))) : null,
     additions.length ? group("additions", "Lines you could add", additions.length, additions.map(idea)) : null,
     tips.length ? group("tips", "Lines that can be stronger", tips.length, tips.map(line => lineLink(line, line.tip)),

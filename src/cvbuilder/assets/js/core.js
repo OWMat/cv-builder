@@ -74,6 +74,12 @@ export function group(key, title, count, ...children) {
   return node;
 }
 
+/** A vacancy is called “job, employer”. The job can have a comma in it too. */
+export function jobAndEmployer(title) {
+  const comma = title.lastIndexOf(", ");
+  return comma < 0 ? [title, ""] : [title.slice(0, comma), title.slice(comma + 2)];
+}
+
 /** How well someone matches a vacancy: a bar with a part for every answer, and the same in words. */
 export function matchBar(matches) {
   const some = Object.entries(matches).filter(([, count]) => count);

@@ -55,7 +55,9 @@ function showCards() {
     const some = cards.filter(card => card.kind === kind);
     return some.length ? [el("h3", { textContent: title }), some.map(card => editing.has(`card:${card.id}`) ? cardForm(card)
       : el("details", { className: "item", data: { key: `card:${card.id}` }, open: Boolean(wanted) },
-        el("summary", {}, card.title, el("span", { className: "badge", textContent: [card.private && "private", card.when].filter(Boolean).join(" · ") })),
+        el("summary", {}, el("div", {}, el("strong", { textContent: card.title }), " ",
+          el("span", { className: "badge", textContent: [card.private && "private", card.when].filter(Boolean).join(" · ") }),
+          card.private ? null : el("small", { textContent: card.body }))),
         el("div", { className: "body", textContent: card.body }),
         el("div", { className: "row" }, button("Edit", () => { editing.add(`card:${card.id}`); show(); }))))] : null;
   });

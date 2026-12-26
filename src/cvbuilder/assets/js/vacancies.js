@@ -1,6 +1,6 @@
 // The list of vacancies: how far each application is.
 
-import { $, app, call, change, clearText, drafts, el, group, hint, iconButton, keepText, matchBar, onShow, redraw, run, view } from "./core.js";
+import { $, app, call, change, clearText, drafts, el, group, hint, iconButton, jobAndEmployer, keepText, matchBar, onShow, redraw, run, view } from "./core.js";
 
 const open = async vacancy => {
   app.selected = null;
@@ -22,10 +22,11 @@ function vacancyCard({ id, title, status, added, matches, letter }) {
   choice.value = status;
   choice.onchange = () => move(id, choice.value);
   const waiting = app.cv.versions.waiting.find(other => other.id === id)?.count;
-  const facts = [added && `Added ${new Date(added).toLocaleDateString(undefined, { day: "numeric", month: "short" })}`, letter && "with a letter"];
+  const [job, employer] = jobAndEmployer(title);
+  const facts = [employer, added && `Added ${new Date(added).toLocaleDateString(undefined, { day: "numeric", month: "short" })}`, letter && "with a letter"];
   const card = el("article", { className: "vacancy", draggable: true },
-    el("button", { type: "button", className: "title", onclick: () => open(id) }, el("strong", { textContent: title }),
-      el("small", { textContent: facts.filter(Boolean).join(", ") })),
+    el("button", { type: "button", className: "title", onclick: () => open(id) }, el("strong", { textContent: job }),
+      el("small", { textContent: facts.filter(Boolean).join(" · ") })),
     matchBar(matches) ?? el("small", { textContent: "Not compared yet" }),
     waiting ? el("small", { className: "note", textContent: `${waiting} ${waiting === 1 ? "line" : "lines"} changed in your general CV` }) : null,
     el("div", { className: "foot" }, choice, iconButton("remove", `Remove ${title}`, () => remove(id, title), "danger")));
