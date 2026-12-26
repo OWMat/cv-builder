@@ -3,7 +3,7 @@
 import { $, app, busy, button, call, download, drafts, editing, el, field, focusOn, hint, onShow, redraw, row, run, show } from "./core.js";
 
 /** Change a setting. The other screens show who is writing and what it costs, so they follow. */
-const set = (path, data, key, text) => run(async () => { app.setup = await call(path, data); app.cv = await call("/api/state"); }, key, text);
+const set = (path, data, key, text) => run(async () => { app.setup = await call(path, data); app.cv = await call("/api/state"); return { text: "Saved" }; }, key, text);
 
 function price({ cents }, provider) {
   if (provider.id === "plan") return "";
@@ -56,7 +56,7 @@ function backupView() {
       app.cv = await call("/api/backup/restore", chosen, {});
       app.know = await call("/api/knowledge");
       app.selected = null;
-      app.message = "The backup has been put back.";
+      return { text: "The backup has been put back" };
     }, "restore", "Putting your backup back…");
   };
   const save = () => run(async () => { await download("/api/backup", { method: "POST" }); app.cv = await call("/api/state"); }, "backup", "Making your backup…");

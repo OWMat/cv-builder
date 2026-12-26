@@ -1,8 +1,8 @@
 // The panel next to the CV: what to improve, or the line that is open.
 
 import { $, app, busy, button, call, change, compare, drafts, editing, el, field, focusOn, group, guessed, highlight, hint, iconButton, matchBar,
-  onShow, openGroup, plain, redraw, row, run, show } from "./core.js";
-import { isUnsaved, openLine, select } from "./page.js";
+  onShow, openGroup, plain, redraw, row, run, show, undoable } from "./core.js";
+import { isUnsaved, openLine, select, unchecked } from "./page.js";
 import { sort } from "./career.js";
 import { versionsView } from "./versions.js";
 
@@ -28,11 +28,17 @@ function editor(line) {
   const box = field("textarea", keys[0], left, { rows: 1, className: "words", ariaLabel: "The text of this line" });
   const side = hasRight ? field("input", keys[1], right, { ariaLabel: "On the right, such as a date", placeholder: "On the right, such as a date or place" }) : null;
   const forget = () => keys.forEach(key => drafts.delete(key));
-  const save = () => {
+  const save = async () => {
     const text = [box.value.trim(), side?.value.trim()].filter(Boolean).join(" || ");
-    forget();
-    if (!text) app.selected = null;  // the line is gone, and the next one should not open
-    change("/api/change", { start: line.start, old: line.text, new: text });
+    const part = document.activeElement === side ? "right" : "edit";
+    await run(async () => {
+      app.cv = await call("/api/change", { start: line.start, old: line.text, new: text });
+      forget();
+      if (!text) app.selected = null;  // the line is gone, and the next one should not open
+      return undoable(text ? "Saved" : "Line removed");
+    });
+    // The field is new after a save, so put the cursor back, unless the user went somewhere else.
+    if (app.selected?.start === line.start && document.activeElement === document.body) focusOn(`${part}:${app.selected.text}`);
   };
   const marks = [button("B", () => wrap(box, "**"), "icon", { title: "Bold", ariaLabel: "Bold", style: "font-weight: 700" }),
     button("I", () => wrap(box, "*"), "icon", { title: "Italic", ariaLabel: "Italic", style: "font-style: italic" }),
@@ -60,8 +66,11 @@ function adder(line) {
   const save = () => {
     const text = box.value, chosen = kind.value;
     if (!text.trim()) return;
-    close();
-    change("/api/add", { start: line.start, old: line.text, kind: chosen, text });
+    run(async () => {
+      app.cv = await call("/api/add", { start: line.start, old: line.text, kind: chosen, text });
+      close();
+      return undoable("Line added");
+    });
   };
   return el("div", { className: "card" }, el("strong", { textContent: "New line below this one" }), box,
     row(button("Add", save, "main"), kind, button("Cancel", () => { close(); show(); }, "quiet")));
@@ -71,7 +80,7 @@ function adder(line) {
 function toolbar(line, marks) {
   const place = { start: line.start, old: line.text };
   const add = () => { editing.add(`add:${line.text}`); show(); focusOn(`add:${line.text}`); };
-  const remove = () => { app.selected = null; change("/api/change", { ...place, new: "" }); };
+  const remove = () => { app.selected = null; change("/api/change", { ...place, new: "" }, undoable("Line removed")); };
   return el("div", { className: "toolbar", role: "toolbar", ariaLabel: "Change this line" }, marks, el("span", { className: "divider" }),
     iconButton("up", "Move up", () => change("/api/move", { ...place, step: -1 })),
     iconButton("down", "Move down", () => change("/api/move", { ...place, step: 1 })), el("span", { className: "divider" }),
@@ -89,7 +98,7 @@ function optionButton(line, option) {
     return kind === "new" && alike ? el("span", { className: "new" }, pieces) : pieces;
   });
   return el("button", { type: "button", className: "option",
-    onclick: () => change("/api/change", { start: line.start, old: line.text, new: option.text, option: option.id }) },
+    onclick: () => change("/api/change", { start: line.start, old: line.text, new: option.text, option: option.id }, undoable("Line changed")) },
     option.angle ? el("span", { className: "angle", textContent: option.angle }) : null,
     el("span", {}, text), option.reason ? el("small", { textContent: option.reason }) : null, guessed(option.guesses));
 }
@@ -196,7 +205,7 @@ function idea(addition) {
   return el("div", { className: "card" }, el("p", {}, highlight(plain(addition.text), addition.guesses, "mark")),
     el("small", { textContent: addition.reason }), guessed(addition.guesses),
     el("small", { textContent: addition.instead ? `Replaces: ${plain(addition.instead)}` : `Goes below: ${plain(addition.below)}` }),
-    row(button(addition.instead ? "Replace" : "Add", () => change("/api/addition/use", { addition: addition.id }), "main"),
+    row(button(addition.instead ? "Replace" : "Add", () => change("/api/addition/use", { addition: addition.id }, undoable(addition.instead ? "Line changed" : "Line added")), "main"),
       button("Skip", () => change("/api/addition/skip", { addition: addition.id }), "quiet")));
 }
 
@@ -234,10 +243,13 @@ function overview() {
   const { cv } = app;
   if (cv.isExample) return [warnings(), el("h2", { textContent: "Start with your old CV" }), starter(), hint("Or click a line on the page and type.")];
   const remarks = cv.lines.filter(line => line.checks.length);
-  const lost = cv.lines.filter(line => !line.places.length);
+  const lost = cv.lines.filter(line => !line.places.length), unsure = unchecked();
   const { changed, more } = versionsView();
   return [warnings(), reviewHead(cv.review),
-    el("div", { className: "groups" }, lost.length ? group("lost", "Not on the page yet", lost.length, lost.map(line => lineLink(line, KINDS[line.kind]))) : null,
+    el("div", { className: "groups" },
+      unsure.length ? group("unsure", "Check if this is true", unsure.length, hint("The AI added this, and your cards do not say it."),
+        unsure.map(line => lineLink(line, line.unsure.join(" · ")))) : null,
+      lost.length ? group("lost", "Not on the page yet", lost.length, lost.map(line => lineLink(line, KINDS[line.kind]))) : null,
       changed, found(cv.review),
       remarks.length ? group("checks", "Quick checks", remarks.length, remarks.map(line => lineLink(line, line.checks.join(" ")))) : null),
     hint("Click a line on the page to change it. A coloured line beside the page means that there is something to look at."),

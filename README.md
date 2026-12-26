@@ -46,7 +46,8 @@ be on the same Wi-Fi. The connection is not encrypted, so do not use this on a p
 
 The app saves everything about you in the folder `personal/`, and it saves your API keys in the file `.env`. Git ignores
 both of them. This also means that you do not have a copy anywhere else, so it is a good idea to save a backup now and
-then. You can do that on the Settings page.
+then. You can do that on the Settings page. Text that you typed but did not save yet is kept by your browser, also on
+your own computer.
 
 When you use the AI, your cards, the text of your CV and the vacancy are sent to the company that makes the model. Your
 photo, the cards that you mark as private, and the name and contact details at the top of your CV are not sent. The app

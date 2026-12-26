@@ -6,7 +6,7 @@ function letterView({ text, guesses }) {
   const key = `letter:${app.cv.vacancy}`, askKey = `ask-letter:${app.cv.vacancy}`;
   const box = field("textarea", key, text, { rows: 16, ariaLabel: "Your letter", placeholder: "Write your letter here, or let the AI make a first version." });
   const isChanged = () => drafts.has(key) && drafts.get(key) !== text;
-  const save = () => run(async () => { app.cv = await call("/api/letter", { text: box.value }); drafts.delete(key); });
+  const save = () => run(async () => { app.cv = await call("/api/letter", { text: box.value }); drafts.delete(key); return { text: "Letter saved" }; });
   const buttons = el("div", { className: "row", hidden: !isChanged() }, button("Save", save, "main"),
     button("Cancel", () => { drafts.delete(key); show(); }, "quiet"));
   box.addEventListener("input", () => { buttons.hidden = !isChanged(); });

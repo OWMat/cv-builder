@@ -105,14 +105,24 @@ class KnowledgeBase:
         self._path(card.id).write_text(card.to_markdown(), encoding="utf-8", newline="\n")
         return card
 
-    def delete(self, card_id: str) -> None:
-        """Move a card to the folder `deleted`, so a mistake can be put right."""
+    def delete(self, card_id: str) -> str:
+        """Move a card to the folder `deleted`, and give the name it has there."""
         path = self._path(card_id)
         if not path.exists():
-            return
-        deleted = self.folder / "deleted"
-        deleted.mkdir(exist_ok=True)
-        path.replace(deleted / path.name)
+            return ""
+        deleted = KnowledgeBase(self.folder / "deleted")
+        deleted.folder.mkdir(exist_ok=True)
+        name = deleted._new_id(card_id)
+        path.replace(deleted._path(name))
+        return name
+
+    def restore(self, deleted: str, card_id: str) -> None:
+        """Put a deleted card back, under its old id unless another card has that now."""
+        path = KnowledgeBase(self.folder / "deleted")._path(deleted)
+        if not path.exists():
+            raise ValueError("this card is not there any more")
+        self._path(card_id)  # refuses anything that is not a card
+        path.replace(self._path(self._new_id(card_id)))
 
     def for_ai(self) -> str:
         """All cards that are not private, as text for an AI model."""

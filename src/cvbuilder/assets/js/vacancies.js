@@ -1,12 +1,18 @@
 // The list of vacancies: how far each application is.
 
-import { $, app, call, change, el, group, hint, iconButton, matchBar, onShow, redraw, run, view } from "./core.js";
+import { $, app, call, change, clearText, drafts, el, group, hint, iconButton, keepText, matchBar, onShow, redraw, run, view } from "./core.js";
 
 const open = async vacancy => {
   app.selected = null;
   await change("/api/open", { vacancy });
   if (!app.message) view("cv");
 };
+
+const remove = (vacancy, title) => run(async () => {
+  app.cv = await call("/api/vacancy/delete", { vacancy });
+  const { deleted } = app.cv;
+  return { text: `“${title}” removed`, undo: () => change("/api/vacancy/restore", { deleted, vacancy }) };
+});
 
 const move = (vacancy, status) => change("/api/vacancy/status", { vacancy, status });
 
@@ -22,7 +28,7 @@ function vacancyCard({ id, title, status, added, matches, letter }) {
       el("small", { textContent: facts.filter(Boolean).join(", ") })),
     matchBar(matches) ?? el("small", { textContent: "Not compared yet" }),
     waiting ? el("small", { className: "note", textContent: `${waiting} ${waiting === 1 ? "line" : "lines"} changed in your general CV` }) : null,
-    el("div", { className: "foot" }, choice, iconButton("remove", `Remove ${title}`, () => change("/api/vacancy/delete", { vacancy: id }), "danger")));
+    el("div", { className: "foot" }, choice, iconButton("remove", `Remove ${title}`, () => remove(id, title), "danger")));
   card.ondragstart = event => event.dataTransfer.setData("text/plain", id);
   return card;
 }
@@ -62,13 +68,17 @@ onShow(() => {
 
 $("which").onchange = () => open($("which").value);
 $("new-vacancy").onclick = () => { $("vacancy").hidden = false; $("job").focus(); };
-$("no-vacancy").onclick = () => { $("vacancy").hidden = true; };
+const fields = [$("job"), $("job-text")];
+fields.forEach(keepText);
+$("vacancy").hidden = !fields.some(field => field.value);
+const closeForm = () => { fields.forEach(clearText); $("vacancy").hidden = true; };
+$("no-vacancy").onclick = closeForm;
 $("vacancy").onsubmit = async event => {
   event.preventDefault();
   app.selected = null;
   await run(async () => { app.cv = await call("/api/vacancy", { title: $("job").value, text: $("job-text").value, version: $("version").value }); });
   if (app.message) return;
-  $("vacancy").reset();
-  $("vacancy").hidden = true;
+  closeForm();
+  for (const name of ["letter", "ask-letter"]) drafts.delete(`${name}:${app.cv.vacancy}`);  // of an older vacancy with this name
   view("cv");
 };

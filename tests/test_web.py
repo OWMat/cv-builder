@@ -75,6 +75,20 @@ def test_cards_and_notes(client: TestClient) -> None:
     assert client.post("/api/note/finish", json={"note": state["added"]}).json()["notes"] == []
 
 
+def test_a_deleted_card_and_vacancy_come_back(client: TestClient) -> None:
+    deleted = client.post("/api/card/delete", json={"card": "tide-tracker"}).json()
+    assert deleted["cards"] == []
+    place = {"deleted": deleted["deleted"], "card": "tide-tracker"}
+    [card] = client.post("/api/card/restore", json=place).json()["cards"]
+    assert card["title"] == "Tide Tracker"
+    client.post("/api/vacancy", json={"title": "Analyst", "text": "SQL"})
+    deleted = client.post("/api/vacancy/delete", json={"vacancy": "analyst"}).json()
+    assert deleted["vacancies"] == []
+    place = {"deleted": deleted["deleted"], "vacancy": "analyst"}
+    [vacancy] = client.post("/api/vacancy/restore", json=place).json()["vacancies"]
+    assert vacancy["title"] == "Analyst"
+
+
 def test_other_websites_cannot_use_the_studio(studio: Studio) -> None:
     app = create_app(studio, 8377)
     assert TestClient(app, base_url="http://evil.example").get("/api/state").status_code == 403

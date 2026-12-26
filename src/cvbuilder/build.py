@@ -15,7 +15,9 @@ def read_photo(path: Path) -> bytes | None:
     return path.read_bytes() if path.exists() else None
 
 
-def _write(path: Path, pdf: bytes) -> Path:
+def _write(path: Path, pdf: bytes, keep: bool) -> Path:
+    if keep and path.exists():
+        return path
     try:
         path.write_bytes(pdf)
     except PermissionError as error:
@@ -23,16 +25,18 @@ def _write(path: Path, pdf: bytes) -> Path:
     return path
 
 
-def build(cv_path: Path, photo_path: Path | None = None) -> tuple[Path, Rendered]:
-    """Write the PDF, with the name a recruiter will see."""
+def build(
+    cv_path: Path, photo_path: Path | None = None, keep: bool = False
+) -> tuple[Path, Rendered]:
+    """Write the PDF, with the name a recruiter will see. With `keep`, a PDF that exists stays."""
     blocks = document.parse(cv_path.read_text(encoding="utf-8"))
     photo = read_photo(photo_path or cv_path.with_name(PHOTO))
     rendered = render(blocks, load_design(cv_path), photo)
     pdf_path = cv_path.with_name(f"{document.name_of(blocks)} - CV.pdf")
-    return _write(pdf_path, rendered.pdf), rendered
+    return _write(pdf_path, rendered.pdf, keep), rendered
 
 
-def build_letter(cv_path: Path, letter: str) -> tuple[Path, Rendered]:
+def build_letter(cv_path: Path, letter: str, keep: bool = False) -> tuple[Path, Rendered]:
     """Write a cover letter as a PDF, with the name, contact details and look of the CV."""
     blocks = document.parse(cv_path.read_text(encoding="utf-8"))
     first = next((n for n, block in enumerate(blocks) if block.kind == "section"), len(blocks))
@@ -44,4 +48,4 @@ def build_letter(cv_path: Path, letter: str) -> tuple[Path, Rendered]:
     ]
     rendered = render([*header, *body], load_design(cv_path), kind="letter")
     pdf_path = cv_path.with_name(f"{document.name_of(blocks)} - Letter.pdf")
-    return _write(pdf_path, rendered.pdf), rendered
+    return _write(pdf_path, rendered.pdf, keep), rendered

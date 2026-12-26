@@ -50,6 +50,18 @@ def test_a_deleted_card_can_be_found_back(knowledge: KnowledgeBase) -> None:
     assert (knowledge.folder / "deleted" / "report.md").exists()
 
 
+def test_deleted_cards_can_be_put_back(knowledge: KnowledgeBase) -> None:
+    first = knowledge.delete(knowledge.save("Report", "work", "a").id)
+    second = knowledge.delete(knowledge.save("Report", "work", "b").id)
+    knowledge.restore(first, "report")
+    knowledge.restore(second, "report")  # that id is taken now, so this one gets another
+    assert {card.id: card.body for card in knowledge.cards()} == {"report": "a", "report-2": "b"}
+    with pytest.raises(ValueError, match="not there any more"):
+        knowledge.restore(first, "report")
+    with pytest.raises(ValueError, match="not a card"):
+        knowledge.restore("../report", "report")
+
+
 def test_a_card_id_cannot_point_outside_the_folder(knowledge: KnowledgeBase) -> None:
     with pytest.raises(ValueError, match="not a card"):
         knowledge.get("../cv")

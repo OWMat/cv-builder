@@ -52,7 +52,9 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .screen { grid-column: 2 / -1; padding: 32px max(32px, calc(50% - 380px)) 60px; }
 .screen.wide { padding-inline: max(32px, calc(50% - 640px)); }
 .space { flex: 1; }
-.bar { position: sticky; top: 0; z-index: 3; display: flex; gap: 6px; align-items: center; max-width: 860px; margin: 0 auto; padding: 14px 0; background: var(--desk); }
+.bar { position: sticky; top: 0; z-index: 3; display: flex; gap: 6px; align-items: center; max-width: 860px; margin: 0 auto; padding: 14px 0; }
+/* Wider than the page, so the coloured lines beside it go under the bar too. */
+.bar::before { content: ""; position: absolute; inset: 0 -32px; z-index: -1; background: var(--desk); }
 #which { width: auto; max-width: 320px; font-weight: 600; }
 
 /* The menu with the files. */
@@ -64,6 +66,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .menu > div > * { display: block; width: 100%; padding: 8px 11px; border: 0; border-radius: 6px; background: none; color: var(--ink);
   font-size: 15.5px; font-weight: 600; line-height: 1.35; text-align: left; text-decoration: none; white-space: normal; }
 .menu > div > :hover { background: var(--hover); }
+.menu > div > #unchecked { margin-bottom: 4px; background: var(--warn-tint); }
 .menu small { margin-top: 1px; font-weight: 400; }
 
 /* The CV. Every line on it is a button. */
@@ -124,7 +127,8 @@ button.pill { font-size: 14px; padding: 4px 11px; border-radius: 16px; }
 button.choice[aria-pressed=true] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
 input, textarea, select { font: inherit; color: inherit; width: 100%; background: var(--paper); border: 1px solid var(--edge); border-radius: 7px; padding: 6px 10px; }
 ::placeholder { color: var(--soft); opacity: 1; }
-textarea { resize: vertical; field-sizing: content; max-height: 65vh; }
+/* It grows with its text, and starts with the number of rows it was given. */
+textarea { resize: vertical; field-sizing: content; min-height: calc(attr(rows type(<number>), 2) * 1lh + 14px); max-height: 65vh; }
 select { appearance: none; padding-right: 30px; text-overflow: ellipsis; background-repeat: no-repeat; background-position: right 8px center; background-size: 16px;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237a828a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E"); }
 input:is([type=checkbox], [type=range], [type=color]) { width: auto; accent-color: var(--main); }

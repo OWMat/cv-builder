@@ -2,10 +2,30 @@
 
 export const $ = id => document.getElementById(id);
 export const busy = new Map();      // what the AI is working on, with a text for the status line
-export const drafts = new Map();    // text in fields that is not saved yet, so a refresh never loses it
-export const editing = new Set();   // forms that are open
+
+/** Something that the browser remembers on this computer, also when the window closes. */
+export function recall(name) {
+  try { return JSON.parse(localStorage.getItem(`cv-builder:${name}`)) ?? []; } catch { return []; }
+}
+export function remember(name, list) {
+  try { localStorage.setItem(`cv-builder:${name}`, JSON.stringify(list)); } catch { /* then it lasts until the window closes */ }
+}
+const isKey = name => name.startsWith("key:");  // an API key is only ever written to .env
+
+class Drafts extends Map {
+  set(name, text) { super.set(name, text); this.keep(); return this; }
+  delete(name) { const had = super.delete(name); this.keep(); return had; }
+  keep() { remember("drafts", [...this].filter(([name]) => !isKey(name))); }
+}
+class Forms extends Set {
+  add(name) { super.add(name); this.keep(); return this; }
+  delete(name) { const had = super.delete(name); this.keep(); return had; }
+  keep() { remember("forms", [...this].filter(name => !isKey(name))); }
+}
+export const drafts = new Drafts(recall("drafts"));   // text in fields that is not saved yet
+export const editing = new Forms(recall("forms"));    // forms that are open
 /** The last answers of the server, and what is open on the page. */
-export const app = { cv: null, know: null, setup: null, selected: null, message: "" };
+export const app = { cv: null, know: null, setup: null, selected: null, message: "", notice: null };
 
 const screens = [];
 /** Every screen gives a function that draws it. */
@@ -71,8 +91,19 @@ export const row = (...children) => el("div", { className: "row" }, children);
 /** A field that keeps its text and the cursor when the page is refreshed. */
 export function field(tag, key, value, props = {}) {
   const node = el(tag, { ...props, value: drafts.get(key) ?? value, data: { key } });
-  node.addEventListener("input", () => drafts.set(key, node.value));
+  node.addEventListener("input", () => node.value === value ? drafts.delete(key) : drafts.set(key, node.value));
   return node;
+}
+
+/** The same for a field that is always on the page. */
+export function keepText(node) {
+  const { key } = node.dataset;
+  node.value = drafts.get(key) ?? "";
+  node.addEventListener("input", () => node.value ? drafts.set(key, node.value) : drafts.delete(key));
+}
+export function clearText(node) {
+  node.value = "";
+  drafts.delete(node.dataset.key);
 }
 
 /** Draw a part of the page again, with the focus where it was. */
@@ -155,12 +186,26 @@ export async function download(path, options = {}) {
   setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
 }
 
-/** Do something and show the result. With a key, it is AI work that may take a while. */
+const NOTICE = 8000;  // milliseconds
+let noticeTimer;
+/** Say for a moment what happened, with a way back when there is one: { text, undo }. */
+function tell(notice) {
+  clearTimeout(noticeTimer);
+  app.notice = notice;
+  if (notice) noticeTimer = setTimeout(() => { app.notice = null; showStatus(); }, NOTICE);
+}
+
+/**
+ * Do something and show the result. With a key, it is AI work that may take a while.
+ * The work can give back what to say when it is done.
+ */
 export async function run(work, key, text) {
   app.message = "";
+  tell(null);
   if (key) { busy.set(key, text); show(); }
   try {
-    await work();
+    const notice = await work();
+    if (notice) tell(notice);
   } catch (error) {
     app.message = error.message;
     app.cv = await call("/api/state").catch(() => app.cv);
@@ -169,15 +214,22 @@ export async function run(work, key, text) {
   show();
 }
 
-export const change = (path, data) => run(async () => { app.cv = await call(path, data); });
+export const change = (path, data, notice) => run(async () => { app.cv = await call(path, data); return notice; });
+/** What to say after a change to the CV, which Undo can take back. */
+export const undoable = text => ({ text, undo: () => change("/api/undo", {}) });
 export const learn = (path, data) => run(async () => { app.know = await call(path, data); });
 
+let shown;  // so a refresh does not take the focus from a button in it
 function showStatus() {
   const working = [...new Set(busy.values())].join(" ");
-  const text = working || app.message;
-  $("status").hidden = !text;
-  $("status").className = working ? "working" : "warn";
-  $("status").replaceChildren(text ?? "", ...(working || !text ? [] : [button("OK", () => { app.message = ""; show(); }, "quiet")]));
+  const { notice } = app, now = notice ?? (working || app.message);
+  if (now === shown) return;
+  shown = now;
+  $("status").hidden = !now;
+  $("status").className = notice ? "" : working ? "working" : "warn";
+  const action = notice ? notice.undo && button("Undo", notice.undo, "quiet")
+    : !working && now && button("OK", () => { app.message = ""; show(); }, "quiet");
+  $("status").replaceChildren(notice?.text ?? now, ...(action ? [action] : []));
 }
 
 export function view(name) {

@@ -1,6 +1,6 @@
 // The CV as it will be sent. Every line on it can be clicked.
 
-import { $, app, busy, drafts, el, onShow, plain, show, focusOn } from "./core.js";
+import { $, app, busy, drafts, el, onShow, openGroup, plain, show, focusOn } from "./core.js";
 
 /** The open line: found by its text, or by its place when the text has changed. */
 export function openLine() {
@@ -85,7 +85,20 @@ onShow(() => {
   $("pdf").href = isLetter ? "/letter.pdf" : "/cv.pdf";
   $("pdf").firstChild.data = isLetter ? "Letter as PDF" : "PDF";
   $("word").hidden = $("copy").hidden = isLetter;
+  const guesses = isLetter ? cv.letter.guesses.length : unchecked().length;
+  $("unchecked").hidden = !guesses;
+  $("unchecked").firstChild.data = `Check ${guesses} ${isLetter ? "guess" : "line"}${guesses === 1 ? "" : isLetter ? "es" : "s"} first`;
 });
+
+/** Lines with something that the AI added and nobody confirmed. */
+export const unchecked = () => app.cv.lines.filter(line => line.unsure.length);
+
+$("unchecked").onclick = () => {
+  if (document.body.dataset.tab === "letter" && app.cv.letter.pages) return;  // they are in the panel already
+  document.body.dataset.tab = "improve";
+  openGroup("unsure");
+  select(null);
+};
 
 function drawSpots() {
   const isLetter = $("pages").dataset.shown.startsWith("letter");

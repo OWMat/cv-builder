@@ -262,12 +262,17 @@ def create_app(studio: Studio, port: int) -> FastAPI:
 
     @app.post("/api/vacancy/status")
     def set_status(vacancy: Text, status: Text) -> dict[str, Any]:
-        studio.vacancies.set_status(vacancy, status)
+        studio.set_status(vacancy, status)
         return studio.state()
 
     @app.post("/api/vacancy/delete")
     def remove_vacancy(vacancy: Annotated[str, Body(embed=True)]) -> dict[str, Any]:
-        studio.remove_vacancy(vacancy)
+        deleted = studio.remove_vacancy(vacancy)
+        return studio.state() | {"deleted": deleted}
+
+    @app.post("/api/vacancy/restore")
+    def restore_vacancy(deleted: Text, vacancy: Text) -> dict[str, Any]:
+        studio.vacancies.restore(deleted, vacancy)
         return studio.state()
 
     @app.get("/api/knowledge")
@@ -288,7 +293,12 @@ def create_app(studio: Studio, port: int) -> FastAPI:
 
     @app.post("/api/card/delete")
     def delete_card(card: Annotated[str, Body(embed=True)]) -> dict[str, Any]:
-        studio.knowledge.delete(card)
+        deleted = studio.knowledge.delete(card)
+        return studio.career.state() | {"deleted": deleted}
+
+    @app.post("/api/card/restore")
+    def restore_card(deleted: Text, card: Text) -> dict[str, Any]:
+        studio.knowledge.restore(deleted, card)
         return studio.career.state()
 
     @app.post("/api/note")

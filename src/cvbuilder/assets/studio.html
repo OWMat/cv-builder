@@ -26,6 +26,7 @@
     <details id="download" class="menu">
       <summary class="button main">Download<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></summary>
       <div>
+        <button id="unchecked" hidden>&nbsp;<small>The AI added something that your cards do not say.</small></button>
         <a id="pdf" href="/cv.pdf" target="_blank">PDF<small>The version to send. It opens in a new window.</small></a>
         <button id="word">Word file<small>A simple layout that others can change.</small></button>
         <button id="copy">Copy the text<small>To paste in an application form.</small></button>
@@ -51,8 +52,8 @@
   <div class="head"><h1>Vacancies</h1><button id="new-vacancy" class="main">New vacancy</button></div>
   <form id="vacancy" class="card" hidden>
     <div class="fields">
-      <input id="job" placeholder="Job and employer, such as: Data Engineer, Harbour Logistics" aria-label="Job and employer">
-      <textarea id="job-text" rows="9" placeholder="Paste the whole vacancy here" aria-label="Text of the vacancy"></textarea>
+      <input id="job" data-key="vacancy:job" placeholder="Job and employer, such as: Data Engineer, Harbour Logistics" aria-label="Job and employer">
+      <textarea id="job-text" data-key="vacancy:text" rows="9" placeholder="Paste the whole vacancy here" aria-label="Text of the vacancy"></textarea>
     </div>
     <label id="start-from" class="check" hidden>Start from the version in <select id="version" aria-label="Language of the CV"></select></label>
     <div class="row"><button class="main">Make a CV for this job</button><button type="button" id="no-vacancy" class="quiet">Cancel</button></div>

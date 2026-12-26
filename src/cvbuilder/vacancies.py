@@ -46,10 +46,7 @@ class Vacancies:
         title = " ".join(title.split())
         if not title or not text.strip():
             raise ValueError("a vacancy needs a title and its text")
-        base = slug(title)
-        name, number = base, 2
-        while (self.folder / name).exists():
-            name, number = f"{base}-{number}", number + 1
+        name = _free_name(self.folder, slug(title))
         folder = self.folder / name
         folder.mkdir(parents=True)
         _write(folder / FILE, f"# {title}\n\n{text.strip()}\n")
@@ -74,15 +71,25 @@ class Vacancies:
         folder = self.cv_path(name).parent
         self._save_info(folder, _read_json(folder / INFO) | {"status": status})
 
-    def remove(self, name: str) -> None:
-        """Move a vacancy to the folder `deleted`, so a mistake can be put right."""
+    def is_sent(self, name: str) -> bool:
+        """Whether the employer has this CV, so it should stay as it is."""
+        return self.info(name).get("status", "writing") != "writing"
+
+    def remove(self, name: str) -> str:
+        """Move a vacancy to the folder `deleted`, and give the name it has there."""
         folder = self.cv_path(name).parent
         deleted = self.folder / "deleted"
         deleted.mkdir(exist_ok=True)
-        target, number = deleted / name, 2
-        while target.exists():
-            target, number = deleted / f"{name}-{number}", number + 1
-        folder.replace(target)
+        new_name = _free_name(deleted, name)
+        folder.replace(deleted / new_name)
+        return new_name
+
+    def restore(self, deleted: str, name: str) -> None:
+        """Put a removed vacancy back, under its old name unless another one has that now."""
+        if not CARD_ID.fullmatch(name):
+            raise ValueError("this vacancy does not exist")
+        folder = Vacancies(self.folder / "deleted").cv_path(deleted).parent
+        folder.replace(self.folder / _free_name(self.folder, name))
 
     def cv_path(self, name: str) -> Path:
         """The CV for a vacancy."""
@@ -110,6 +117,14 @@ class Vacancies:
     @staticmethod
     def _save_info(folder: Path, info: dict[str, Any]) -> None:
         _write(folder / INFO, json.dumps(info, ensure_ascii=False, indent=2) + "\n")
+
+
+def _free_name(folder: Path, base: str) -> str:
+    """A name that nothing in the folder has yet."""
+    name, number = base, 2
+    while (folder / name).exists():
+        name, number = f"{base}-{number}", number + 1
+    return name
 
 
 def _write(path: Path, text: str) -> None:

@@ -5,10 +5,12 @@ The CV stays plain Markdown. Everything around it lives in files with the same n
 - `<cv>.studio.json`: options, requests and points to check, matched on the text of the line
 - `<cv>.review.json`: the last review
 - `<cv>.design.json`: the look
+- `<cv>.built.json`: which text and look the PDF of a vacancy has
 """
 
 import json
 import secrets
+import shutil
 import threading
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -20,12 +22,20 @@ from cvbuilder.build import PHOTO, build, build_letter, read_photo
 from cvbuilder.career import Career
 from cvbuilder.checks import check
 from cvbuilder.costs import Costs
-from cvbuilder.design import FONTS, TEMPLATES, load_design, save_design, save_photo
+from cvbuilder.design import (
+    FONTS,
+    TEMPLATES,
+    design_path,
+    load_design,
+    save_design,
+    save_photo,
+)
 from cvbuilder.document import name_of, parse, to_text
 from cvbuilder.inbox import Note
 from cvbuilder.old_cv import contact_line, to_markdown
 from cvbuilder.privacy import without_contact
 from cvbuilder.render import Place, Rendered, thumbnail
+from cvbuilder.updates import short_id
 from cvbuilder.vacancies import STATUSES, Vacancies, vacancy_text
 from cvbuilder.versions import TRANSLATION, Versions
 from cvbuilder.word import to_word
@@ -67,7 +77,7 @@ class Studio:
         self.career = Career(personal, self.ai, self.lock)
         self.knowledge, self.inbox = self.career.knowledge, self.career.inbox
         self.versions = Versions(self, personal)
-        self.history: list[Step] = []
+        self.histories: dict[Path, list[Step]] = {}  # what can be undone, per CV
         self.built = ""  # the text of the CV that the pages show
         self.pages: list[bytes] = []
         self.places: list[tuple[str, list[Place]]] = []  # where each line is on the pages
@@ -79,6 +89,17 @@ class Studio:
         self._rebuild()
 
     # --- The CV -------------------------------------------------------------------------------
+
+    @property
+    def history(self) -> list[Step]:
+        """The changes to the open CV that can be taken back."""
+        return self.histories.setdefault(self.cv_path, [])
+
+    def forget_history(self, cv_path: Path) -> None:
+        """Undo nothing in a CV that was replaced or put away, or in the files beside it."""
+        self.histories.pop(cv_path, None)
+        for step in (step for steps in self.histories.values() for step in steps):
+            step.files = {p: text for p, text in step.files.items() if p.parent != cv_path.parent}
 
     def state(self) -> dict[str, Any]:
         """Everything the page shows about the CV."""
@@ -252,7 +273,6 @@ class Studio:
             else:
                 self.cv_path = self.vacancies.cv_path(vacancy) if vacancy else self.general_cv
             self.vacancy = "" if is_translation else vacancy
-            self.history.clear()
             self.pages, self.places, self.pdf_path = [], [], None
             self._rebuild()
 
@@ -261,14 +281,41 @@ class Studio:
         with self.lock:
             translated = version == TRANSLATION and self.versions.translated_cv.exists()
             source = self.versions.translated_cv if translated else self.general_cv
-            self.open(self.vacancies.add(title, text, source, TRANSLATION if translated else ""))
+            name = self.vacancies.add(title, text, source, TRANSLATION if translated else "")
+            self._copy_guesses(source, self.vacancies.cv_path(name))
+            self.open(name)
 
-    def remove_vacancy(self, vacancy: str) -> None:
-        """Put a vacancy away, with its CV and letter."""
+    def _copy_guesses(self, source: Path, copy: Path) -> None:
+        """What is not checked yet in a CV is not checked in its copy either."""
+        markdown, entries = self.load(source)
+        current = {line.text for line in lines.read(markdown)}
+        unsure = [entry for entry in entries if entry["unsure"] and entry["line"] in current]
+        marks = [self.new_entry(entry["line"]) | {"unsure": entry["unsure"]} for entry in unsure]
+        _write_json(self._beside(copy, "studio"), marks)
+
+    def set_status(self, vacancy: str, status: str) -> None:
+        """Remember how far an application is. A CV that is sent keeps the photo it has now."""
         with self.lock:
+            was_sent = self.vacancies.is_sent(vacancy)
+            self.vacancies.set_status(vacancy, status)
+            is_sent = self.vacancies.is_sent(vacancy)
+            cv_path = self.vacancies.cv_path(vacancy)
+            own_photo = cv_path.with_name(PHOTO)
+            if not is_sent:
+                own_photo.unlink(missing_ok=True)
+            elif not was_sent and load_design(cv_path).photo and self.photo_path.exists():
+                shutil.copy(self.photo_path, own_photo)
+            if vacancy == self.vacancy and was_sent != is_sent:
+                self._rebuild()
+
+    def remove_vacancy(self, vacancy: str) -> str:
+        """Put a vacancy away, with its CV and letter. Gives the name to put it back with."""
+        with self.lock:
+            cv_path = self.vacancies.cv_path(vacancy)
             if vacancy == self.vacancy:
                 self.open("")
-            self.vacancies.remove(vacancy)
+            self.forget_history(cv_path)
+            return self.vacancies.remove(vacancy)
 
     # --- AI for the CV ------------------------------------------------------------------------
 
@@ -407,26 +454,34 @@ class Studio:
         """Choose another template, colour, letters or photo for the open CV."""
         with self.lock:
             save_design(self.cv_path, load_design(self.cv_path).change(**choices))
-            self._rebuild()
+            self._rebuild(changed=True)
 
     def set_photo(self, content: bytes) -> None:
         """Keep a photo for all CVs, and put it on the open one."""
         with self.lock:
             save_photo(self.photo_path, content)
+            if self._is_sent():
+                save_photo(self.cv_path.with_name(PHOTO), content)
             self.redesign(photo=True)
 
     def remove_photo(self) -> None:
         """Throw the photo away."""
         with self.lock:
             self.photo_path.unlink(missing_ok=True)
+            self._photo().unlink(missing_ok=True)
             self.redesign(photo=False)
+
+    def _photo(self) -> Path:
+        """The photo for the open CV. One that was sent has a copy of its own."""
+        own = self.cv_path.with_name(PHOTO)
+        return own if self.vacancy and own.exists() else self.photo_path
 
     def thumbnail(self, template: str) -> bytes:
         """What the open CV looks like in a template."""
         with self.lock:
             design = load_design(self.cv_path).change(template=template)
             blocks = parse(self.load()[0])
-            photo = read_photo(self.photo_path)
+            photo = read_photo(self._photo())
         return thumbnail(blocks, design, photo)
 
     # --- The letter ---------------------------------------------------------------------------
@@ -533,6 +588,7 @@ class Studio:
         """Put a backup back, and show the general CV from it."""
         with self.lock:
             backup.restore(self.personal, content)
+            self.histories.clear()
             self.open("")
 
     # --- Files and helpers --------------------------------------------------------------------
@@ -585,20 +641,34 @@ class Studio:
         self._write(after, entries)
         self._rebuild()
 
-    def _rebuild(self) -> None:
-        """Make the PDF and the pages. When that fails, the last good pages stay."""
+    def _is_sent(self) -> bool:
+        return bool(self.vacancy) and self.vacancies.is_sent(self.vacancy)
+
+    def _rebuild(self, changed: bool = False) -> None:
+        """Make the PDF and the pages. When that fails, the last good pages stay.
+
+        The PDF of a CV that was sent is only made again when the user changes that CV.
+        """
         self.built = self.cv_path.read_text(encoding="utf-8")
         self.letter = self.letter_path = None
+        letter = self._letter_text(self.cv_path) if self.vacancy else ""
+        look = design_path(self.cv_path)
+        design = look.read_text(encoding="utf-8") if look.exists() else ""
+        content, saved = short_id(self.built, design, letter), self._beside(self.cv_path, "built")
+        is_same = saved.exists() and json.loads(saved.read_text(encoding="utf-8")) == content
+        keep = self._is_sent() and is_same and not changed
         try:
-            self.pdf_path, rendered = build(self.cv_path, self.photo_path)
+            self.pdf_path, rendered = build(self.cv_path, self._photo(), keep)
             self.pages, self.warnings = rendered.pages, rendered.warnings
             self.places = [
                 (line.text, [place for place in rendered.places if place.line == number])
                 for number, line in enumerate(lines.read(self.built))
             ]
-            if letter := self._letter_text(self.cv_path) if self.vacancy else "":
-                self.letter_path, self.letter = build_letter(self.cv_path, letter)
+            if letter:
+                self.letter_path, self.letter = build_letter(self.cv_path, letter, keep)
                 self.warnings = [*self.warnings, *self.letter.warnings]
+            if self.vacancy:
+                _write_json(saved, content)
         except ValueError as error:
             self.warnings = [str(error)]
         self.version += 1

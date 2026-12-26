@@ -1,9 +1,14 @@
 // What the app knows about a career: cards on the right, and new notes on the left.
 
-import { $, app, busy, button, call, change, compare, drafts, editing, el, field, focusOn, hint, learn, onShow, redraw, run, show } from "./core.js";
+import { $, app, busy, button, call, change, clearText, compare, drafts, editing, el, field, focusOn, hint, keepText, learn, onShow, recall, redraw,
+  remember, run, show } from "./core.js";
 import { talkButton } from "./talk.js";
 
-let questions = [];
+let questions = recall("questions");  // they stay when the window closes, because answers can be half done
+function setQuestions(list) {
+  questions = list;
+  remember("questions", list);
+}
 
 function cardFields(key, card) {
   const title = field("input", `${key}:title`, card.title, { placeholder: "Title", ariaLabel: "Title" });
@@ -29,8 +34,14 @@ function cardForm(card) {
   const save = () => run(async () => {
     app.know = await call("/api/card", { ...read(), private: secret.checked, card: card.id });
     closeForm(key);
+    return { text: "Card saved" };
   });
-  const remove = () => { closeForm(key); learn("/api/card/delete", { card: card.id }); };
+  const remove = () => run(async () => {
+    app.know = await call("/api/card/delete", { card: card.id });
+    const { deleted } = app.know;
+    closeForm(key);
+    return { text: "Card deleted", undo: () => learn("/api/card/restore", { deleted, card: card.id }) };
+  });
   return el("div", { className: "card open" }, fields,
     el("div", { className: "row" }, el("label", { className: "check" }, secret, "Private: never send this to an AI")),
     el("div", { className: "row" }, button("Save", save, "main"), button("Cancel", () => { closeForm(key); show(); }),
@@ -82,7 +93,7 @@ export async function addNote(send) {
 
 export function answerBox(key, question, source) {
   const box = field("textarea", key, "", { rows: 2, placeholder: "Your answer", ariaLabel: question });
-  const close = () => { drafts.delete(key); questions = questions.filter(other => other.question !== question); show(); };
+  const close = () => { drafts.delete(key); setQuestions(questions.filter(other => other.question !== question)); show(); };
   const save = async () => {
     const text = `Question: ${question}\nAnswer: ${box.value}`;
     if (box.value.trim() && await addNote(() => call("/api/note", { text, source }))) close();
@@ -132,15 +143,16 @@ onShow(() => {
   redraw($("phone"), app.cv.phone ? phoneCard(app.cv.phone) : null);
 });
 
-$("ask-me").onclick = () => run(async () => { ({ questions } = await call("/api/interview", {})); }, "interview", "Thinking of good questions…");
+$("ask-me").onclick = () => run(async () => { setQuestions((await call("/api/interview", {})).questions); }, "interview", "Thinking of good questions…");
 $("to-phone").onclick = () => change("/api/phone", { on: true });
 $("new-card").onclick = () => { editing.add("card:"); show(); focusOn("card::title"); };
 $("search").oninput = () => showCards();
 $("composer").onsubmit = async event => {
   event.preventDefault();
   const text = $("thought").value;
-  if (text.trim() && await addNote(() => call("/api/note", { text }))) $("thought").value = "";
+  if (text.trim() && await addNote(() => call("/api/note", { text }))) clearText($("thought"));
 };
+keepText($("thought"));
 $("file").onchange = () => {
   const [file] = $("file").files;
   $("file").value = "";

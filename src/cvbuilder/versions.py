@@ -85,9 +85,9 @@ class Versions:
         raise ValueError("this change is not there any more")
 
     def _updates(self, vacancy: str) -> list[Update]:
+        if self.studio.vacancies.is_sent(vacancy):
+            return []
         info = self.studio.vacancies.info(vacancy)
-        if info.get("status", "writing") != "writing":
-            return []  # it was sent, so it should stay what the employer has
         original, entries = self.studio.load(self._source(vacancy))
         copy_path = self.studio.vacancies.cv_path(vacancy)
         return find_updates(
@@ -142,6 +142,7 @@ class Versions:
             if design.exists() and not own_design.exists():
                 shutil.copy(design, own_design)
             _write(self.info_path, {"language": language, "pairs": pairs, "ideas": {}})
+            studio.forget_history(self.translated_cv)
             if not studio.vacancy:
                 studio.open(TRANSLATION)
 

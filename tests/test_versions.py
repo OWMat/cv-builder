@@ -191,6 +191,14 @@ def test_undo_also_brings_the_difference_back(translated: Studio) -> None:
     assert differences(translated) == before
 
 
+def test_a_new_translation_forgets_its_undo(translated: Studio) -> None:
+    change(translated, f"NL {BULLET}", "NL iets anders")
+    count = len(translated.state()["lines"]) - 2
+    translated.ai.answers = [in_dutch(*(f"NL2 {n}" for n in range(count)))]
+    translated.versions.translate()
+    assert not translated.state()["canUndo"]
+
+
 def test_it_also_works_from_the_translation_to_the_original(translated: Studio) -> None:
     change(translated, f"NL {BULLET}", "Voorspelt waterstanden")
     translated.open("")

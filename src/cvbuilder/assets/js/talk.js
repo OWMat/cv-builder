@@ -25,7 +25,7 @@ function write(key, text) {
   const before = box?.value ?? drafts.get(key) ?? "";
   const value = `${before}${before && !/\s$/.test(before) ? " " : ""}${text.trim()}`;
   if (box) box.value = value;
-  if (key !== "thought") drafts.set(key, value);
+  drafts.set(key, value);
 }
 
 const PROBLEMS = {

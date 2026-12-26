@@ -1,6 +1,6 @@
 // Starts the page, and keeps it up to date.
 
-import { $, app, busy, call, change, download, run, show, view } from "./core.js";
+import { $, app, busy, call, change, download, drafts, run, show, view } from "./core.js";
 import { select } from "./page.js";
 import "./improve.js";
 import "./design.js";
@@ -26,14 +26,19 @@ $("undo").onclick = () => change("/api/undo", {});
 $("copy").onclick = () => run(async () => {
   const text = await (await fetch("/cv.txt")).text();
   await navigator.clipboard.writeText(text);
-  app.message = "The text of your CV is copied.";
+  return { text: "The text of your CV is copied" };
 });
 
 document.addEventListener("keydown", event => {
   const isTyping = event.target.matches("input, textarea, select");
   if (event.key === "Escape" && $("download").open) { $("download").open = false; return; }
   if (event.key === "Escape" && !isTyping && document.body.dataset.view === "cv" && app.selected) select(null);
-  if (event.key === "z" && (event.ctrlKey || event.metaKey) && !isTyping && app.cv?.canUndo) $("undo").click();
+  // In a line without new text the browser has nothing to undo, so there it means the last change to the CV.
+  const isSavedLine = event.target.closest(".editor") && !drafts.has(event.target.dataset.key);
+  if (event.key === "z" && (event.ctrlKey || event.metaKey) && !event.shiftKey && (!isTyping || isSavedLine) && app.cv?.canUndo) {
+    event.preventDefault();
+    $("undo").click();
+  }
 });
 
 /** Notes from the phone and edits in other programs show up by themselves. */

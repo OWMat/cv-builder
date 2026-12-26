@@ -1,3 +1,4 @@
+import base64
 from collections.abc import Callable
 
 import pytest
@@ -21,6 +22,11 @@ from cvbuilder.studio import Studio
 from tests.conftest import BULLET, FakeClaude, line, no_answer
 
 Make = Callable[..., Studio]
+# The smallest picture that counts as a JPG: one grey dot.
+PHOTO = base64.b64decode(
+    "/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJ"
+    "DRENDg8QEBEQCgwSExIQEw8QEBD/yQALCAABAAEBAREA/8wABgAQEAX/2gAIAQEAAD8A0s8g/9k="
+)
 
 
 def wording(*texts: str, guesses: tuple[str, ...] = ()) -> Suggestions:
@@ -77,6 +83,27 @@ def test_undo_does_not_overwrite_a_change_from_somewhere_else(studio: Studio) ->
     with pytest.raises(ValueError, match="somewhere else"):
         studio.undo()
     assert studio.cv_path.read_text(encoding="utf-8") == "# Someone else\n"
+
+
+def test_undo_still_works_after_a_look_at_another_cv(studio: Studio) -> None:
+    studio.change(line(studio, BULLET)["start"], BULLET, "General")
+    studio.add_vacancy("AI Engineer", "Rust")
+    assert not studio.state()["canUndo"]
+    studio.change(line(studio, "General")["start"], "General", "For this job")
+    studio.open("")
+    studio.undo()
+    assert line(studio, BULLET)
+    studio.open("ai-engineer")
+    studio.undo()
+    assert line(studio, "General")
+
+
+def test_a_new_vacancy_cannot_undo_what_an_old_one_did(studio: Studio) -> None:
+    studio.add_vacancy("AI Engineer", "Rust")
+    studio.change(line(studio, BULLET)["start"], BULLET, "Old")
+    studio.remove_vacancy("ai-engineer")
+    studio.add_vacancy("AI Engineer", "Rust")
+    assert not studio.state()["canUndo"]
 
 
 def test_a_long_cv_gets_a_warning_and_is_still_made(studio: Studio) -> None:
@@ -278,6 +305,45 @@ def test_a_vacancy_has_a_status_and_can_be_put_away(studio: Studio) -> None:
     assert studio.state()["vacancies"] == []
     assert studio.state()["vacancy"] == ""
     assert (studio.vacancies.folder / "deleted" / "ai-engineer" / "cv.md").exists()
+
+
+def test_a_removed_vacancy_can_be_put_back(studio: Studio) -> None:
+    studio.add_vacancy("AI Engineer", "Rust")
+    deleted = studio.remove_vacancy("ai-engineer")
+    studio.vacancies.restore(deleted, "ai-engineer")
+    assert [vacancy["id"] for vacancy in studio.state()["vacancies"]] == ["ai-engineer"]
+    with pytest.raises(ValueError, match="does not exist"):
+        studio.vacancies.restore("../ai-engineer", "ai-engineer")
+
+
+def test_guesses_stay_marked_in_the_cv_for_a_vacancy(studio: Studio) -> None:
+    start = line(studio, BULLET)["start"]
+    studio.change(start, BULLET, "Forecasts 14 stations", guesses=["14"])
+    studio.add_vacancy("AI Engineer", "Rust")
+    assert line(studio, "Forecasts 14 stations")["unsure"] == ["14"]
+    studio.confirm(start, "Forecasts 14 stations", remember=False)
+    assert line(studio, "Forecasts 14 stations")["unsure"] == []
+    studio.open("")
+    assert line(studio, "Forecasts 14 stations")["unsure"] == ["14"]
+
+
+def test_the_pdf_of_a_sent_cv_only_changes_with_that_cv(studio: Studio) -> None:
+    studio.set_photo(PHOTO)
+    studio.add_vacancy("AI Engineer", "Rust")
+    studio.save_letter("Hello")
+    studio.set_status("ai-engineer", "sent")
+    cv, letter = studio.pdf_path, studio.letter_path
+    for path in (cv, letter):
+        path.write_bytes(b"what was sent")
+    studio.open("")
+    studio.remove_photo()
+    studio.open("ai-engineer")
+    assert (cv.read_bytes(), letter.read_bytes()) == (b"what was sent", b"what was sent")
+    assert studio.cv_path.with_name("photo.jpg").read_bytes() == PHOTO
+    studio.change(line(studio, BULLET)["start"], BULLET, "Changed after all")
+    assert cv.read_bytes().startswith(b"%PDF")
+    studio.set_status("ai-engineer", "writing")  # and then it follows the general photo again
+    assert not studio.cv_path.with_name("photo.jpg").exists()
 
 
 def test_a_vacancy_starts_with_the_look_of_the_general_cv(studio: Studio) -> None:
