@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any
 
 from cvbuilder import assistant, lines
 from cvbuilder.checks import bullets_below
+from cvbuilder.inbox import Note
 from cvbuilder.privacy import without_contact
 from cvbuilder.vacancies import vacancy_text
 
@@ -18,6 +19,7 @@ if TYPE_CHECKING:
     from cvbuilder.studio import Studio
 
 Job = dict[str, Any]
+WHOLE = ""  # questions about the whole CV are kept like those of a job, without a heading
 
 
 class Jobs:
@@ -46,9 +48,10 @@ class Jobs:
             cv_path = studio.cv_path  # the user may open another CV while the AI is writing
             found = lines.read(studio.load()[0])
             number = self._number(found, start, heading)
-            answers = self._job(cv_path, heading)["answers"]
+            answers = self.answers(cv_path, heading)
+            turned_down = studio.rejected.for_ai(cv_path)
         result = assistant.rewrite_job(
-            studio.ai, studio.knowledge, found, number, answers, vacancy_text(cv_path)
+            studio.ai, studio.knowledge, found, number, answers, vacancy_text(cv_path), turned_down
         )
         bullets = {found.index(b): b.text for b in bullets_below(found, number)}
         proposals = []
@@ -56,9 +59,11 @@ class Jobs:
             # A new line can come below the heading itself; the others are about a bullet.
             place = bullets.get(idea.line, "")
             is_new = idea.kind == "new"
+            if studio.rejected.covers(cv_path, idea.kind, place, idea.text):
+                continue
             if (place or is_new) and (idea.text or idea.kind == "drop") and idea.text != place:
                 about = {"kind": idea.kind, "line": place, "text": idea.text}
-                more = {"reason": idea.reason, "guesses": idea.guesses}
+                more = idea.model_dump(include={"reason", "guesses", "cards", "checked"})
                 proposals.append({"id": secrets.token_hex(4)} | about | more)
         asked = {answer["question"] for answer in answers}
         questions = [q.model_dump() for q in result.questions if q.question not in asked]
@@ -101,17 +106,24 @@ class Jobs:
         known = self.studio.wordings_of(entries, text)
         return next((line for line in bullets if line.text in known), None)
 
-    def skip(self, heading: str, item: str) -> None:
-        """Leave out a proposal, or a question that the user does not want to answer."""
-        cv_path = self.studio.cv_path
+    def skip(self, heading: str, item: str) -> str:
+        """Leave out a proposal, or a question that the user does not want to answer.
+
+        Gives the id of the rejected idea, or nothing for a question.
+        """
+        cv_path, rejected = self.studio.cv_path, ""
         with self.studio.lock:
             job = self._job(cv_path, heading)
+            if skipped := next((p for p in job["proposals"] if p["id"] == item), None):
+                about = (skipped[name] for name in ("kind", "line", "text"))
+                rejected = self.studio.rejected.add(cv_path, *about)
             job["proposals"] = [p for p in job["proposals"] if p["id"] != item]
             if item in {q["question"] for q in job["questions"]}:
                 self._close_question(job, item, "")
             self._write(cv_path, heading, job)
+        return rejected
 
-    def answer(self, heading: str, question: str, answer: str) -> None:
+    def answer(self, heading: str, question: str, answer: str) -> Note:
         """Keep an answer for the next rewrite. It also becomes a note, to go into the cards."""
         studio = self.studio
         if not answer.strip():
@@ -121,8 +133,27 @@ class Jobs:
             self._close_question(job, question, without_contact(answer.strip(), studio.owner()))
             self._write(studio.cv_path, heading, job | {"fresh": True})
             about = heading.partition("||")[0].replace("*", "").strip()
-            text = f"About: {about}\nQuestion: {question}\nAnswer: {answer.strip()}"
-            studio.inbox.add(text, "interview")
+            text = f"Question: {question}\nAnswer: {answer.strip()}"
+            return studio.inbox.add(f"About: {about}\n{text}" if about else text, "interview")
+
+    def answers(self, cv_path: Path, heading: str | None = None) -> list[dict[str, str]]:
+        """What the user answered about this CV, or about one job and the CV as a whole."""
+        saved = self._read(cv_path)
+        wanted = saved if heading is None else dict.fromkeys([WHOLE, heading])
+        return [answer for name in wanted for answer in saved.get(name, {}).get("answers", [])]
+
+    def questions(self, cv_path: Path, heading: str) -> list[dict[str, str]]:
+        """The questions about a job that are still open."""
+        return self._job(cv_path, heading)["questions"]
+
+    def set_questions(
+        self, cv_path: Path, heading: str, questions: list[assistant.Question], by: str
+    ) -> None:
+        """Keep new questions, without the ones that were asked before."""
+        job = self._job(cv_path, heading)
+        asked = {answer["question"] for answer in self.answers(cv_path)}
+        new = [q.model_dump() for q in questions if q.question not in asked]
+        self._write(cv_path, heading, job | {"by": by, "questions": new})
 
     @staticmethod
     def _close_question(job: Job, question: str, answer: str) -> None:

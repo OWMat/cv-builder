@@ -143,8 +143,14 @@ export function highlight(text, pieces, tag) {
 }
 
 /** What the AI wrote without a source, in words: the colour alone is not enough. */
-export const guessed = guesses => guesses.length
-  ? el("small", {}, "Not in your cards: ", el("mark", { textContent: guesses.join(" · ") })) : null;
+export const guessed = (guesses, checked = true) => [guesses.length
+  ? el("small", {}, "Not in your cards: ", el("mark", { textContent: guesses.join(" · ") })) : null,
+checked ? null : el("small", { textContent: "The second check did not work, so read this one carefully." })];
+
+/** The cards that a text is based on. Click one to read it. The key is that of the text. */
+export const sourced = (cards = [], key = "") => cards.map(id => app.know.cards.find(card => card.id === id)).filter(Boolean)
+  .map(card => el("details", { className: "source", data: { key: `source:${key}:${card.id}` } },
+    el("summary", { textContent: `From your card “${card.title}”` }), el("div", { className: "body", textContent: card.body })));
 
 /** Compare two texts word by word. Returns [kind, words] with kind "same", "new" or "cut". */
 export function compare(before, after) {
@@ -194,7 +200,7 @@ export async function download(path, options = {}) {
 
 const NOTICE = 8000;  // milliseconds
 let noticeTimer;
-/** Say for a moment what happened, with a way back when there is one: { text, undo }. */
+/** Say for a moment what happened, with a way back when there is one: { text, undo }. Other buttons go in `actions`. */
 function tell(notice) {
   clearTimeout(noticeTimer);
   app.notice = notice;
@@ -233,9 +239,9 @@ function showStatus() {
   shown = now;
   $("status").hidden = !now;
   $("status").className = notice ? "" : working ? "working" : "warn";
-  const action = notice ? notice.undo && button("Undo", notice.undo, "quiet")
-    : !working && now && button("OK", () => { app.message = ""; show(); }, "quiet");
-  $("status").replaceChildren(notice?.text ?? now, ...(action ? [action] : []));
+  const actions = notice ? [...(notice.undo ? [["Undo", notice.undo]] : []), ...(notice.actions ?? [])]
+    : !working && now ? [["OK", () => { app.message = ""; show(); }]] : [];
+  $("status").replaceChildren(notice?.text ?? now, ...actions.map(([label, work]) => button(label, work, "quiet")));
 }
 
 export function view(name) {

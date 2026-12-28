@@ -6,6 +6,8 @@ The CV stays plain Markdown. Everything around it lives in files with the same n
 - `<cv>.review.json`: the last review
 - `<cv>.jobs.json`: better lines and questions per job
 - `<cv>.stranger.json` and `<cv>.plan.json`: what the AI says about the whole CV
+- `<cv>.improve.json`: how far the user is with "Improve my CV"
+- `<cv>.rejected.json`: ideas that the AI should not bring back
 - `<cv>.design.json`: the look
 - `<cv>.built.json`: which text and look the PDF of a vacancy has
 """
@@ -35,10 +37,12 @@ from cvbuilder.design import (
     save_photo,
 )
 from cvbuilder.document import name_of, parse, to_text
+from cvbuilder.improve import Improve
 from cvbuilder.inbox import Note
 from cvbuilder.jobs import Jobs
 from cvbuilder.old_cv import contact_line, to_markdown
 from cvbuilder.privacy import without_contact
+from cvbuilder.rejected import Rejected
 from cvbuilder.render import Place, Rendered, thumbnail
 from cvbuilder.updates import short_id
 from cvbuilder.vacancies import STATUSES, Vacancies, vacancy_text
@@ -86,6 +90,8 @@ class Studio:
         self.versions = Versions(self, personal)
         self.jobs = Jobs(self)
         self.whole = Whole(self)
+        self.improve = Improve(self)
+        self.rejected = Rejected(personal)
         self.group = ""  # while several changes count as one
         self.histories: dict[Path, list[Step]] = {}  # what can be undone, per CV
         self.built = ""  # the text of the CV that the pages show
@@ -151,6 +157,8 @@ class Studio:
                 "versions": self.versions.state(),
                 "jobs": self.jobs.state(current),
                 "whole": self.whole.state(current),
+                "improve": self.improve.state(),
+                "rejected": self.rejected.all(self.cv_path),
                 "lines": found,
                 "warnings": self.warnings,
                 "review": review,
@@ -385,8 +393,11 @@ class Studio:
             asks = list(entry["asks"])
             earlier = [option["text"] for option in entry["options"] if option["text"] != old]
             self._write(markdown, entries)
+            turned_down = self.rejected.for_ai(cv_path)
         vacancy = vacancy_text(cv_path)
-        options = assistant.suggest(self.ai, self.knowledge, found, line, asks, earlier, vacancy)
+        options = assistant.suggest(
+            self.ai, self.knowledge, found, line, asks, earlier, vacancy, turned_down
+        )
         round_id = secrets.token_hex(4)
         with self.lock:
             _, entries = self.load(cv_path)
@@ -396,7 +407,7 @@ class Studio:
             known = self._texts(entry)
             added = [
                 self._option(option.text, option.reason, option.guesses, round_id, model.label)
-                | {"angle": option.angle}
+                | option.model_dump(include={"angle", "cards", "checked"})
                 for option in options
                 if option.text not in known
             ]
@@ -411,7 +422,9 @@ class Studio:
         with self.lock:
             cv_path = self.cv_path
             found = lines.read(self.load()[0])
-        result = assistant.review(self.ai, self.knowledge, found, vacancy_text(cv_path))
+            turned_down = self.rejected.for_ai(cv_path)
+        vacancy = vacancy_text(cv_path)
+        result = assistant.review(self.ai, self.knowledge, found, vacancy, turned_down)
         with self.lock:
             markdown, entries = self.load(cv_path)
             current = {line.text for line in lines.read(markdown)}
@@ -425,14 +438,16 @@ class Studio:
             review["additions"] = [
                 {
                     "id": secrets.token_hex(4),
-                    "text": addition.text,
-                    "reason": addition.reason,
-                    "guesses": addition.guesses,
+                    **addition.model_dump(
+                        include={"text", "reason", "guesses", "cards", "checked"}
+                    ),
                     "below": found[addition.below].text,
                     "instead": self.text_at(found, addition.instead_of),
                 }
                 for addition in result.additions
-                if addition.text and self.text_at(found, addition.below)
+                if addition.text
+                and self.text_at(found, addition.below)
+                and not self.rejected.covers(cv_path, "new", "", addition.text)
             ]
             _write_json(self._beside(cv_path, "review"), review)
             _write_json(self._beside(cv_path, "studio"), entries)
@@ -466,12 +481,14 @@ class Studio:
             added = lines.insert(markdown, above.start, above.text, kind, addition["text"])
             self._save(markdown, added, entries)
 
-    def skip_addition(self, addition_id: str) -> None:
-        """Leave out a proposed line."""
+    def skip_addition(self, addition_id: str) -> str:
+        """Leave out a proposed line, and remember that. Gives the id of the rejected idea."""
         with self.lock:
-            review = self._review()
-            review["additions"].remove(self._addition(addition_id))
+            review, skipped = self._review(), self._addition(addition_id)
+            review["additions"].remove(skipped)
             _write_json(self._beside(self.cv_path, "review"), review)
+            kind = "change" if skipped["instead"] else "new"
+            return self.rejected.add(self.cv_path, kind, skipped["instead"], skipped["text"])
 
     def _addition(self, addition_id: str) -> dict[str, Any]:
         found = (a for a in self._review()["additions"] if a["id"] == addition_id)
@@ -542,10 +559,13 @@ class Studio:
                 raise ValueError("open a vacancy first: a letter is always for one job")
             markdown = self.load()[0]
             before = self._letter_text(cv_path)
+            turned_down = self.rejected.for_ai(cv_path)
         name = name_of(parse(markdown))
         current = without_contact(before, name)
         found = lines.read(markdown)
-        letter = assistant.write_letter(self.ai, self.knowledge, found, vacancy, current, ask)
+        letter = assistant.write_letter(
+            self.ai, self.knowledge, found, vacancy, current, ask, turned_down
+        )
         text = f"{letter.text.replace('[name]', '').strip()}\n\n{name}\n"
         with self.lock:
             if self._letter_text(cv_path) != before:

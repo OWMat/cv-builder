@@ -163,6 +163,33 @@ def create_app(studio: Studio, port: int) -> FastAPI:
         studio.suggest(start, old, ask)
         return studio.state()
 
+    @app.post("/api/improve/ask")
+    def ask_first() -> dict[str, Any]:
+        studio.improve.ask()
+        return studio.state()
+
+    @app.post("/api/improve/propose")
+    def propose() -> dict[str, Any]:
+        studio.improve.propose()
+        return studio.state()
+
+    @app.post("/api/improve/look")
+    def look_at_the_result() -> dict[str, Any]:
+        studio.improve.look()
+        return studio.state()
+
+    @app.post("/api/rejected/why")
+    def explain_rejected(idea: Text, why: Text) -> dict[str, Any]:
+        with studio.lock:
+            studio.rejected.explain(studio.cv_path, idea, why)
+        return studio.state()
+
+    @app.post("/api/rejected/allow")
+    def allow_again(idea: Annotated[str, Body(embed=True)]) -> dict[str, Any]:
+        with studio.lock:
+            studio.rejected.allow(studio.cv_path, idea)
+        return studio.state()
+
     @app.post("/api/stranger")
     def look_as_a_stranger() -> dict[str, Any]:
         studio.whole.look()
@@ -180,8 +207,8 @@ def create_app(studio: Studio, port: int) -> FastAPI:
 
     @app.post("/api/plan/skip")
     def skip_plan(item: Annotated[str, Body(embed=True)]) -> dict[str, Any]:
-        studio.whole.skip(item)
-        return studio.state()
+        skipped = studio.whole.skip(item)
+        return studio.state() | {"skipped": skipped}
 
     @app.post("/api/job/rewrite")
     def rewrite_job(start: Number, old: Text) -> dict[str, Any]:
@@ -195,13 +222,13 @@ def create_app(studio: Studio, port: int) -> FastAPI:
 
     @app.post("/api/job/skip")
     def skip_proposal(heading: Text, item: Text) -> dict[str, Any]:
-        studio.jobs.skip(heading, item)
-        return studio.state()
+        skipped = studio.jobs.skip(heading, item)
+        return studio.state() | {"skipped": skipped}
 
     @app.post("/api/job/answer")
     def answer_question(heading: Text, question: Text, answer: Text) -> dict[str, Any]:
-        studio.jobs.answer(heading, question, answer)
-        return studio.state()
+        note = studio.jobs.answer(heading, question, answer)
+        return studio.state() | {"added": note.id}
 
     @app.post("/api/review")
     def review() -> dict[str, Any]:
@@ -215,8 +242,8 @@ def create_app(studio: Studio, port: int) -> FastAPI:
 
     @app.post("/api/addition/skip")
     def skip_addition(addition: Annotated[str, Body(embed=True)]) -> dict[str, Any]:
-        studio.skip_addition(addition)
-        return studio.state()
+        skipped = studio.skip_addition(addition)
+        return studio.state() | {"skipped": skipped}
 
     @app.post("/api/letter/write")
     def write_letter(ask: Annotated[str, Body(embed=True)]) -> dict[str, Any]:

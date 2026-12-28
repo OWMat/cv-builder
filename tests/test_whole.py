@@ -34,7 +34,8 @@ def number_of(studio: Studio, text: str) -> int:
 
 def idea(studio: Studio, kind: str, about: str, text: str = "") -> ReworkIdea:
     place = number_of(studio, about)
-    return ReworkIdea(kind=kind, line=place, text=text, reason="Clearer", guesses=[])
+    about = {"reason": "Clearer", "guesses": [], "cards": []}
+    return ReworkIdea(kind=kind, line=place, text=text, **about)
 
 
 def plan(studio: Studio) -> list[dict]:

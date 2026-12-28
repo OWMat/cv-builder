@@ -4,11 +4,13 @@
 
 I hate updating my CV and keeping track of it, so I automated a part of it using AI.
 
-The app runs on your own computer. You write down what you did at work, and the AI sorts your notes into cards, with
-one card for each subject. You can read and change those cards yourself. When you work on your CV, the AI uses the
-cards to suggest better wording and to point out things you left out. Sometimes it guesses. The app marks those
-guesses, so you can check whether they are true. It can also look at all lines of one job together, and then it asks you
-for facts that would make them stronger. Nothing changes until you accept it.
+The app runs on your own computer. You write down what you did at work, and the AI sorts your notes into cards, with one
+card for each subject. You can read and change those cards yourself. When you work on your CV, the AI uses the cards to
+suggest better wording and to point out things you left out. It first asks you for facts that would make your CV
+stronger, and then it gives you one list of proposals. For each proposal you can see which card it comes from. Sometimes
+the AI guesses. The app marks those guesses, and a second model looks for guesses that the first one did not mention, so
+you can check whether they are true. Nothing changes until you accept it. When you skip a proposal, the app remembers
+that, and you can say that it is not true or not your style.
 
 You can also let the AI read your CV without your cards, because a recruiter does not have those either. It then says
 who it thinks you are and which lines it doubts. When your CV is longer than one page, it can propose what to leave out.
@@ -74,16 +76,18 @@ You can run the tests with `uv run pytest`.
 
 ## How I check if the advice is good
 
-The tests check the code, but they do not say if a CV gets better. For that there is a small exam in `evals/`. It has six
-short CVs, each with two lines that say the same and a strong fact that is only in the cards. The app improves the CV.
-Then the code counts whether it found that fact and joined those two lines. Another AI model looks for claims that are
-not in the cards and not marked as a guess. It also chooses between the old and the new text, without knowing which is
-which and in both orders.
+The tests check the code, but they do not say if a CV gets better. For that there is a small exam in `evals/`. It has
+twelve short CVs. Six of them have two lines that say the same and a strong fact that is only in the cards. The app
+improves the CV. Then the code counts whether it found that fact and joined those two lines. The other six are traps.
+Some have cards that contradict each other or facts that are easy to exaggerate. One CV is already good, so the app
+should leave it alone, and one person has turned down an idea that should not come back. Another AI model looks for
+claims that are not in the cards and not marked as a guess. It also chooses between the old and the new text, without
+knowing which is which and in both orders.
 
-The first time, on 26 December 2026, Claude Opus 5.6 passed every check in all six cases, and Claude Sonnet 5.6 preferred
-the new text every time. That mostly tells me that the exam is still too easy: six cases are few, and both models come
-from the same company. No person has checked the choices of the second model yet either. I also had to
-correct one check after that run, because it counted a good answer as wrong.
+The first time, on 26 December 2026, the exam only had the first six cases. Claude Opus 5.6 passed every check, and
+Claude Sonnet 5.6 preferred the new text every time. That mostly told me that the exam was too easy, so I added the
+traps. Both models also come from the same company. No person has checked the choices of the second model yet either. I
+also had to correct one check after that run, because it counted a good answer as wrong.
 
-`uv run python -m evals` runs the exam, which takes about 30 AI requests. With `uv run python -m evals --judge` you
+`uv run python -m evals` runs the exam, which takes about 70 AI requests. With `uv run python -m evals --judge` you
 choose between the texts yourself, and then it shows how often you and the second model agree.

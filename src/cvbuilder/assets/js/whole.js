@@ -1,22 +1,25 @@
 // The CV as a whole: how a stranger reads it, how it fits a job, and what can go.
 
 import { app, busy, button, call, change, el, group, hint, plain, row, run, undoable } from "./core.js";
-import { proposalCard } from "./job.js";
+import { planCard } from "./flow.js";
 import { select } from "./page.js";
 
 const NO_AI = "Add an API key in Settings to use the AI.";
 
 /** What someone gets from this CV who knows nothing else about you. */
-export function strangerGroup() {
-  const { by, who, sticks, doubts } = app.cv.whole.stranger;
-  const working = busy.has("stranger"), disabled = working || !app.cv.ai;
-  const look = () => run(async () => { app.cv = await call("/api/stranger", {}); }, "stranger", "Reading your CV for the first time…");
-  return group("stranger", "What a stranger sees", doubts.length, by ? [
-    el("p", { textContent: who }),
+export function strangerSays() {
+  const { who, sticks, doubts } = app.cv.whole.stranger;
+  return [el("p", { textContent: who }),
     sticks.length ? [el("h3", { textContent: "What sticks" }), el("ul", {}, sticks.map(textContent => el("li", { textContent })))] : null,
     doubts.length ? [el("h3", { textContent: "Where they hesitate" }), doubts.map(({ line, doubt }) => el("button", { type: "button", className: "link-row",
-      onclick: () => select(app.cv.lines.find(({ text }) => text === line)) }, el("small", { textContent: plain(line) }), el("span", { textContent: doubt })))] : null,
-  ] : hint(app.cv.ai ? "The review also knows your cards. This reader gets only your CV, just like a recruiter, and says who they think you are and where they hesitate." : NO_AI),
+      onclick: () => select(app.cv.lines.find(({ text }) => text === line)) }, el("small", { textContent: plain(line) }), el("span", { textContent: doubt })))] : null];
+}
+
+export function strangerGroup() {
+  const { by, doubts } = app.cv.whole.stranger;
+  const working = busy.has("stranger"), disabled = working || !app.cv.ai;
+  const look = () => run(async () => { app.cv = await call("/api/stranger", {}); }, "stranger", "Reading your CV for the first time…");
+  return group("stranger", "What a stranger sees", doubts.length, by ? strangerSays() : hint(app.cv.ai ? "The review also knows your cards. This reader gets only your CV, just like a recruiter, and says who they think you are and where they hesitate." : NO_AI),
   row(button(working ? "Reading…" : by ? "Look again" : "Let a stranger read it", look, by ? "" : "main", { disabled })));
 }
 
@@ -26,7 +29,7 @@ const AIMS = {
 };
 
 /** Words of the vacancy that are not on this CV. This needs no AI. */
-function missingWords() {
+export function missingWords() {
   const { words } = app.cv.whole;
   if (!words.length) return null;
   const known = words.some(({ known }) => known);
@@ -41,11 +44,11 @@ function planGroup(aim) {
   const working = busy.has(`plan:${aim}`), disabled = working || !app.cv.ai;
   const start = () => run(async () => { app.cv = await call("/api/plan", { aim }); }, `plan:${aim}`, "Looking at your whole CV…");
   const use = (ids, done) => change("/api/plan/use", { proposals: ids }, undoable(done));
-  return group(`plan-${aim}`, title, proposals.length, aim === "fit" ? missingWords() : null,
+  return group(`plan-${aim}`, title, proposals.length,
     isThis ? null : hint(app.cv.ai ? text : NO_AI),
     row(button(working ? "Looking…" : isThis ? "Make a new one" : label, start, isThis ? "" : "main", { disabled }),
       proposals.length > 1 ? button(`Use all ${proposals.length}`, () => use(proposals.map(({ id }) => id), `${proposals.length} lines changed`)) : null),
-    proposals.map(proposal => proposalCard(proposal, done => use([proposal.id], done), () => change("/api/plan/skip", { item: proposal.id }))),
+    proposals.map(planCard),
     isThis && !proposals.length ? hint("There is nothing left to choose here.") : null);
 }
 

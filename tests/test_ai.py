@@ -34,7 +34,7 @@ def test_without_a_key_the_ai_is_off(chooser: AI) -> None:
 def test_a_first_key_gives_every_job_a_model(chooser: AI) -> None:
     chooser.save_key("claude", f" {CLAUDE_KEY}\n")
     opus, haiku = "claude/claude-opus-5-6", "claude/claude-haiku-5-5"
-    assert chosen(chooser) == [opus, opus, haiku]
+    assert chosen(chooser) == [opus, opus, haiku, haiku]
     assert f"ANTHROPIC_API_KEY={CLAUDE_KEY}\n" in settings.ENV_FILE.read_text(encoding="utf-8")
 
 

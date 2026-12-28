@@ -1,12 +1,13 @@
 // The panel next to the CV: what to improve, or the line that is open.
 
 import { $, app, busy, button, call, change, compare, drafts, editing, el, field, focusOn, group, guessed, highlight, hint, iconButton, matchBar,
-  onShow, plain, redraw, row, run, show, undoable } from "./core.js";
+  onShow, plain, redraw, row, run, show, sourced, undoable } from "./core.js";
 import { isUnsaved, openLine, select, unchecked } from "./page.js";
 import { sort } from "./career.js";
-import { jobOf, jobView, jobsGroup } from "./job.js";
+import { flowView, planCard, proposalsFor } from "./flow.js";
+import { jobOf, jobView, jobsGroup, skipIdea } from "./job.js";
 import { versionsView } from "./versions.js";
-import { planGroups, strangerGroup } from "./whole.js";
+import { missingWords, planGroups, strangerGroup } from "./whole.js";
 
 const KINDS = { name: "Your name", section: "Section", entry: "Employer, school or project", role: "Role", bullet: "Bullet point", text: "Text" };
 const isHeading = line => ["section", "entry", "role", "name"].includes(line.kind);
@@ -99,10 +100,11 @@ function optionButton(line, option) {
     const pieces = highlight(words, option.guesses, "mark");
     return kind === "new" && alike ? el("span", { className: "new" }, pieces) : pieces;
   });
-  return el("button", { type: "button", className: "option",
+  return [el("button", { type: "button", className: "option",
     onclick: () => change("/api/change", { start: line.start, old: line.text, new: option.text, option: option.id }, undoable("Line changed")) },
     option.angle ? el("span", { className: "angle", textContent: option.angle }) : null,
-    el("span", {}, text), option.reason ? el("small", { textContent: option.reason }) : null, guessed(option.guesses));
+    el("span", {}, text), option.reason ? el("small", { textContent: option.reason }) : null, guessed(option.guesses, option.checked)),
+  sourced(option.cards, option.id)];
 }
 
 function options(line) {
@@ -159,7 +161,7 @@ function whereIs(line) {
 function lineView(line) {
   const title = line.contact && line.kind !== "name" ? "Contact details" : KINDS[line.kind];
   return [warnings(), el("div", { className: "head" }, el("div", {}, el("h2", { textContent: title }), whereIs(line)), iconButton("close", "Close", () => select(null))),
-    editor(line), adder(line), toCheck(line),
+    editor(line), adder(line), toCheck(line), proposalsFor(line).map(planCard),
     line.tip ? el("p", { className: "note-box", textContent: line.tip }) : null,
     line.tip ? null : line.checks.map(text => el("p", { className: "note-box", textContent: text })),
     line.contact ? hint("The AI never sees your name and contact details.") : null,
@@ -206,10 +208,10 @@ const lineLink = (line, text) => el("button", { type: "button", className: "link
 
 function idea(addition) {
   return el("div", { className: "card" }, el("p", {}, highlight(plain(addition.text), addition.guesses, "mark")),
-    el("small", { textContent: addition.reason }), guessed(addition.guesses),
+    el("small", { textContent: addition.reason }), guessed(addition.guesses, addition.checked), sourced(addition.cards, addition.id),
     el("small", { textContent: addition.instead ? `Replaces: ${plain(addition.instead)}` : `Goes below: ${plain(addition.below)}` }),
     row(button(addition.instead ? "Replace" : "Add", () => change("/api/addition/use", { addition: addition.id }, undoable(addition.instead ? "Line changed" : "Line added")), "main"),
-      button("Skip", () => change("/api/addition/skip", { addition: addition.id }), "quiet")));
+      button("Skip", () => skipIdea("/api/addition/skip", { addition: addition.id }, addition.text), "quiet")));
 }
 
 /** What the last review said, and the button for a new one. */
@@ -221,7 +223,7 @@ function reviewHead({ impression, requirements, by }) {
   }, "review", "Reading your CV as a recruiter…");
   const label = vacancy ? "Compare with the vacancy" : "Review my CV";
   const matches = Object.fromEntries(["strong", "partly", "missing"].map(match => [match, requirements.filter(asked => asked.match === match).length]));
-  return el("div", { className: "review" }, el("h2", { textContent: vacancy ? "How you match" : "Review" }),
+  return el("div", { className: "review" },
     impression ? matchBar(matches) : hint(ai
       ? "The AI reads your CV as a recruiter who also knows your cards. It says what stands out, what is missing, and which lines you could add."
       : "Add an API key in Settings to use the AI."),
@@ -241,22 +243,42 @@ function found({ requirements, additions }) {
       count ? row(button(count === 1 ? "Write options for it" : `Write options for all ${count}`, followTips, "", { disabled: busy.size > 0 || !app.cv.ai })) : null) : null];
 }
 
+/** What the AI knows about your CV and your cards together. For a vacancy, that is how well you match. */
+function reviewGroup() {
+  const { review, vacancy } = app.cv;
+  const tips = app.cv.lines.filter(hasTip).length;
+  return group("review", vacancy ? "How you match this job" : "Review", review.additions.length + tips,
+    vacancy ? missingWords() : null, reviewHead(review), el("div", { className: "groups" }, found(review)));
+}
+
+/** Ideas that you turned down. The AI reads them too, so it is good to see them. */
+function rejectedGroup() {
+  const { rejected } = app.cv;
+  const why = { untrue: "Not true", style: "Not your style" }, kinds = { drop: "Leave out: ", first: "Move up: " };
+  if (!rejected.length) return null;
+  return group("rejected", "Ideas you skipped", rejected.length, hint("The AI gets this list, so that it does not propose these again."),
+    rejected.map(idea => el("div", { className: "card" }, el("p", {}, kinds[idea.kind], plain(idea.text || idea.line)),
+      idea.why ? el("small", { textContent: `${why[idea.why]}, for all your CVs` }) : null,
+      row(button("Allow it again", () => change("/api/rejected/allow", { idea: idea.id }), "quiet")))));
+}
+
 function overview() {
   const { cv } = app;
   if (cv.isExample) return [warnings(), el("h2", { textContent: "Start with your old CV" }), starter(), hint("Or click a line on the page and type.")];
   const remarks = cv.lines.filter(line => line.checks.length);
   const lost = cv.lines.filter(line => !line.places.length), unsure = unchecked();
   const { changed, more } = versionsView();
-  return [warnings(), reviewHead(cv.review),
+  return [warnings(), flowView(),
     el("div", { className: "groups" },
       unsure.length ? group("unsure", "Check if this is true", unsure.length, hint("The AI added this, and your cards do not say it."),
         unsure.map(line => lineLink(line, line.unsure.join(" · ")))) : null,
       lost.length ? group("lost", "Not on the page yet", lost.length, lost.map(line => lineLink(line, KINDS[line.kind]))) : null,
-      changed, planGroups(), found(cv.review), jobsGroup(), strangerGroup(),
+      changed, cv.vacancy ? reviewGroup() : null,
       remarks.length ? group("checks", "Quick checks", remarks.length, remarks.map(line => lineLink(line, line.checks.join(" ")))) : null),
     hint("Click a line on the page to change it. A coloured line beside the page means that there is something to look at."),
     el("div", { className: "groups" },
-      cv.vacancyText ? group("vacancy-text", "Text of the vacancy", 0, el("div", { className: "body", textContent: cv.vacancyText })) : null, more,
+      group("tools", "Or do one thing at a time", 0, el("div", { className: "groups" }, cv.vacancy ? null : reviewGroup(), planGroups(), jobsGroup(), strangerGroup())),
+      rejectedGroup(), cv.vacancyText ? group("vacancy-text", "Text of the vacancy", 0, el("div", { className: "body", textContent: cv.vacancyText })) : null, more,
       cv.open ? null : group("import", "Start again from an old CV", 0, starter()))];
 }
 

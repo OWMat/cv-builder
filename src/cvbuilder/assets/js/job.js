@@ -1,6 +1,8 @@
 // One job as a whole: better lines that belong together, and questions about what is missing.
 
-import { app, busy, button, call, change, drafts, el, field, group, guessed, highlight, hint, plain, row, run, show, undoable } from "./core.js";
+import { app, busy, button, call, change, drafts, el, field, group, guessed, highlight, hint, plain, recall, remember, row, run, show, sourced,
+  undoable } from "./core.js";
+import { noteCard, sort } from "./career.js";
 import { select } from "./page.js";
 import { talkButton } from "./talk.js";
 import { changes } from "./versions.js";
@@ -20,25 +22,49 @@ const WORDS = {
   first: ["Move it up", "Leave it there", "Line moved"],
 };
 
+/** Skip an idea. The app remembers that, and you can say why if you want. */
+export const skipIdea = (path, data, text) => run(async () => {
+  app.cv = await call(path, data);
+  const idea = app.cv.skipped;
+  const because = why => () => change("/api/rejected/why", { idea, why }, { text: "Noted, for all your CVs" });
+  return { text: "Skipped, and it will not come back.", actions: text ? [["It is not true", because("untrue")], ["Not my style", because("style")]] : [] };
+});
+
 /** One proposal of the AI. `use` gets what to say when it is done. */
-export function proposalCard({ kind, line, text, reason, guesses }, use, skip) {
+export function proposalCard({ id, kind, line, text, reason, guesses, cards, checked }, use, skip) {
   const [yes, no, done] = WORDS[kind];
   const label = { change: null, new: "New line", drop: "Better without this line", first: "Put this first" }[kind];
   return el("div", { className: "card" }, label ? el("span", { className: "angle", textContent: label }) : null,
     el("p", {}, kind === "change" ? changes(line, text) : kind === "drop" ? el("del", { textContent: plain(line) }) : kind === "first" ? plain(line) : highlight(plain(text), guesses, "mark")),
-    el("small", { textContent: reason }), guessed(guesses),
+    el("small", { textContent: reason }), guessed(guesses, checked), sourced(cards, id),
     row(button(yes, () => use(done), kind === "drop" ? "" : "main"), button(no, skip, "quiet")));
 }
 
-function questionCard(job, { question, why }) {
+let answered = recall("answered");  // notes with an answer that was given beside the CV
+/** What the AI wants to put in your cards after an answer, right where you gave it. */
+export function answeredView({ text }) {
+  const notes = answered.filter(({ cv, job }) => cv === app.cv.open && job === text)
+    .map(({ note }) => app.know.notes.find(({ id }) => id === note)).filter(Boolean);
+  return notes.length ? [el("h3", { textContent: "Also keep this in your cards?" }), hint("Then every CV can use it, not only this one."), notes.map(noteCard)] : null;
+}
+
+export function questionCard(job, { question, why }) {
   const key = `job-answer:${job.text}:${question}`;
   const box = field("textarea", key, "", { rows: 2, placeholder: "Your answer, in your own words", ariaLabel: question });
-  const save = () => box.value.trim() && run(async () => {
-    app.cv = await call("/api/job/answer", { heading: job.text, question, answer: box.value });
-    drafts.delete(key);
-    app.know = await call("/api/knowledge");
-    return { text: "Answer saved" };
-  });
+  const save = async () => {
+    if (!box.value.trim()) return;
+    let note = "";
+    await run(async () => {
+      app.cv = await call("/api/job/answer", { heading: job.text, question, answer: box.value });
+      note = app.cv.added;
+      drafts.delete(key);
+      app.know = await call("/api/knowledge");
+      const open = answered.filter(({ note }) => app.know.notes.some(({ id }) => id === note));
+      remember("answered", answered = [...open, { cv: app.cv.open, job: job.text, note }]);
+      return { text: "Answer saved" };
+    });
+    if (note && app.cv.ai) sort(note);
+  };
   const skip = () => { drafts.delete(key); change("/api/job/skip", { heading: job.text, item: question }); };
   return el("div", { className: "card" }, el("p", {}, el("strong", { textContent: question })), hint(why), box,
     row(button("Save answer", save), talkButton(key), button("Skip", skip, "quiet")));
@@ -56,9 +82,10 @@ export function jobView(job) {
       proposals.length > 1 ? button(`Use all ${proposals.length}`, () => change("/api/job/use", { heading: job.text, proposals: proposals.map(({ id }) => id) },
         undoable(`${proposals.length} lines changed`))) : null),
     questions.length ? [el("h3", { textContent: "Your answer would make it stronger" }), questions.map(question => questionCard(job, question))] : null,
+    answeredView(job),
     proposals.length ? [el("h3", { textContent: "Better lines" }), proposals.map(proposal => proposalCard(proposal,
       done => change("/api/job/use", { heading: job.text, proposals: [proposal.id] }, undoable(done)),
-      () => change("/api/job/skip", { heading: job.text, item: proposal.id })))] : null,
+      () => skipIdea("/api/job/skip", { heading: job.text, item: proposal.id }, proposal.text)))] : null,
     by && !proposals.length && !questions.length && !fresh ? hint("There is nothing left to choose here.") : null);
 }
 

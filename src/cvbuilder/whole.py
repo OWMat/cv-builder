@@ -17,7 +17,7 @@ from cvbuilder.vacancies import vacancy_text
 if TYPE_CHECKING:
     from cvbuilder.studio import Studio
 
-AIMS = ("fit", "cut")  # fit the CV to a vacancy, or make it one page
+AIMS = ("improve", "fit", "cut")  # everything together, fit it to a vacancy, or make it one page
 
 
 class Whole:
@@ -47,8 +47,8 @@ class Whole:
         unknown = missing_words(vacancy, cards)
         return [{"word": word, "known": word not in unknown} for word in words]
 
-    def look(self) -> None:
-        """Let someone read the CV who knows nothing else about this person."""
+    def look(self) -> Path:
+        """Let someone read the CV who knows nothing else about this person. Gives that CV."""
         studio = self.studio
         model = studio.ai.ready("review")
         with studio.lock:
@@ -63,9 +63,10 @@ class Whole:
         saved = {"by": model.label, "who": seen.who, "sticks": seen.sticks, "doubts": doubts}
         with studio.lock:
             self._write(cv_path, "stranger", saved)
+        return cv_path
 
-    def rework(self, aim: str) -> None:
-        """Let the AI propose what to change, add, move up or leave out in the whole CV."""
+    def rework(self, aim: str) -> Path:
+        """Let the AI propose what to change, add, move up or leave out. Gives that CV."""
         studio = self.studio
         if aim not in AIMS:
             raise ValueError("this does not exist")
@@ -74,23 +75,35 @@ class Whole:
             cv_path = studio.cv_path
             found = lines.read(studio.load()[0])
             too_much = sum(any(p.page > 0 for p in places) for _, places in studio.places)
+            answers = studio.jobs.answers(cv_path)
+            turned_down = studio.rejected.for_ai(cv_path)
         vacancy = vacancy_text(cv_path)
         if aim == "fit" and not vacancy:
             raise ValueError("open a vacancy first")
-        ideas = assistant.rework(studio.ai, studio.knowledge, found, aim, vacancy, too_much)
+        ideas = assistant.rework(
+            *(studio.ai, studio.knowledge, found, aim, vacancy, too_much, answers, turned_down)
+        )
         proposals = []
+        settled = set()  # lines that get another text or go away: one idea for each is enough
         for idea in ideas:
             text = studio.text_at(found, idea.line)
             needs_text = idea.kind in ("change", "new")
             is_heading = bool(text) and found[idea.line].kind in ("section", "entry", "role")
             if is_heading and idea.kind != "new":
                 continue
+            if studio.rejected.covers(cv_path, idea.kind, text, idea.text):
+                continue
+            if idea.kind in ("change", "drop"):
+                if text in settled:
+                    continue
+                settled.add(text)
             if text and bool(idea.text) == needs_text and idea.text != text:
                 about = {"id": secrets.token_hex(4), "kind": idea.kind, "line": text}
-                more = {"text": idea.text, "reason": idea.reason, "guesses": idea.guesses}
+                more = idea.model_dump(include={"text", "reason", "guesses", "cards", "checked"})
                 proposals.append(about | more)
         with studio.lock:
             self._write(cv_path, "plan", {"aim": aim, "by": model.label, "proposals": proposals})
+        return cv_path
 
     def use(self, proposal_ids: list[str]) -> None:
         """Put proposals on the CV, as one change that one Undo takes back."""
@@ -122,12 +135,24 @@ class Whole:
         else:
             studio.change(line.start, line.text, proposal["text"], guesses=proposal["guesses"])
 
-    def skip(self, proposal_id: str) -> None:
-        """Leave out a proposal."""
+    def clear(self, cv_path: Path) -> None:
+        """Put away the proposals that were not used. They may come back another time."""
         with self.studio.lock:
-            plan = self._read(self.studio.cv_path, "plan")
-            left = [p for p in plan.get("proposals", []) if p["id"] != proposal_id]
-            self._write(self.studio.cv_path, "plan", plan | {"proposals": left})
+            self._write(cv_path, "plan", self._read(cv_path, "plan") | {"proposals": []})
+
+    def skip(self, proposal_id: str) -> str:
+        """Leave out a proposal, and remember that. Gives the id of the rejected idea."""
+        with self.studio.lock:
+            cv_path = self.studio.cv_path
+            plan = self._read(cv_path, "plan")
+            proposals = plan.get("proposals", [])
+            skipped = next((p for p in proposals if p["id"] == proposal_id), None)
+            if skipped is None:
+                raise ValueError("this idea is not there any more")
+            left = [p for p in proposals if p is not skipped]
+            self._write(cv_path, "plan", plan | {"proposals": left})
+            about = (skipped[name] for name in ("kind", "line", "text"))
+            return self.studio.rejected.add(cv_path, *about)
 
     @staticmethod
     def _is_open(proposal: dict[str, Any], found: list[lines.Line]) -> bool:

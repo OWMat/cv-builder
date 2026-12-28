@@ -119,6 +119,17 @@ def test_a_job_can_be_answered_and_skipped(client: TestClient, studio: Studio) -
     assert used.status_code == 400
 
 
+def test_the_path_and_the_skipped_ideas(client: TestClient, studio: Studio) -> None:
+    for step in ("ask", "propose", "look"):
+        assert "API key" in client.post(f"/api/improve/{step}", json={}).json()["error"]
+    idea = studio.rejected.add(studio.cv_path, "new", "", "Won a prize")
+    state = client.post("/api/rejected/why", json={"idea": idea, "why": "untrue"}).json()
+    assert [(found["text"], found["why"]) for found in state["rejected"]] == [
+        ("Won a prize", "untrue")
+    ]
+    assert client.post("/api/rejected/allow", json={"idea": idea}).json()["rejected"] == []
+
+
 def test_a_deleted_card_and_vacancy_come_back(client: TestClient) -> None:
     deleted = client.post("/api/card/delete", json={"card": "tide-tracker"}).json()
     assert deleted["cards"] == []

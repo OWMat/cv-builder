@@ -31,6 +31,7 @@ PHOTO = base64.b64decode(
 
 def wording(*texts: str, guesses: tuple[str, ...] = ()) -> Suggestions:
     about = {"angle": "Shorter", "reason": "It is shorter", "guesses": list(guesses)}
+    about["cards"] = []
     return Suggestions(options=[Suggestion(text=text, **about) for text in texts])
 
 
@@ -195,7 +196,8 @@ def test_a_confirmed_guess_can_be_remembered(make_studio: Make) -> None:
 def test_options_find_their_line_when_it_changed_in_the_meantime(make_studio: Make) -> None:
     class SlowClaude(FakeClaude):
         def _send(self, *question):
-            pick(studio, BULLET, "Typed while waiting")
+            if not self.asked:
+                pick(studio, BULLET, "Typed while waiting")
             return super()._send(*question)
 
     studio = make_studio(SlowClaude(wording("A")))
@@ -359,7 +361,8 @@ def test_a_vacancy_starts_with_the_look_of_the_general_cv(studio: Studio) -> Non
 
 
 def addition(below: int, instead_of: int = -1, text: str = "Beats the baseline by 18%") -> Addition:
-    return Addition(below=below, instead_of=instead_of, text=text, reason="Proof", guesses=[])
+    about = {"reason": "Proof", "guesses": [], "cards": []}
+    return Addition(below=below, instead_of=instead_of, text=text, **about)
 
 
 def test_a_proposed_line_goes_below_its_heading(make_studio: Make) -> None:
@@ -582,3 +585,13 @@ def test_all_proposals_can_be_accepted_at_once(make_studio: Make) -> None:
     assert studio.knowledge.get("tide-tracker").body == "15 stations"
     assert studio.knowledge.get("talk").body == "I gave a talk"
     assert studio.inbox.notes() == []
+
+
+def test_a_proposal_says_when_its_card_has_changed(make_studio: Make) -> None:
+    ai = FakeClaude(note_change("tide-tracker", "Forecasts for 12 stations. Used by 40 people."))
+    studio = make_studio(ai)
+    note = studio.inbox.add("40 people use it", "interview")
+    studio.career.sort_note(note.id, "")
+    assert studio.career.state()["notes"][0]["changes"][0]["stale"] is False
+    studio.knowledge.save("Tide Tracker", "project", "Something else", card_id="tide-tracker")
+    assert studio.career.state()["notes"][0]["changes"][0]["stale"] is True

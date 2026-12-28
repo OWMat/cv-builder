@@ -28,9 +28,19 @@ class Career:
     def state(self) -> dict[str, Any]:
         """The cards and the open notes."""
         with self.lock:
-            notes = [asdict(note) for note in self.inbox.notes()]
+            notes = [self._for_page(note) for note in self.inbox.notes()]
             cards = self.knowledge.for_page()
             return {"kinds": KINDS, "cards": cards, "notes": notes, "quietDays": self._quiet_days()}
+
+    def _for_page(self, note: Note) -> dict[str, Any]:
+        """A note, where a proposal says so when its card has another text by now."""
+        shown = asdict(note)
+        for change in shown["changes"]:
+            card = self.knowledge.get(change["card"]) if change["card"] else None
+            change["stale"] = (
+                bool(change["card"]) and (card.body if card else "") != change["before"]
+            )
+        return shown
 
     def _quiet_days(self) -> int:
         """How many days ago something was last written down."""

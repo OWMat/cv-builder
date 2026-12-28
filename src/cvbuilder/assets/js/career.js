@@ -78,6 +78,9 @@ function proposal(note, change, position) {
   const { title, kind, when, body } = change;
   const tags = { new: "ins", cut: "del" };
   const text = compare(change.before, body).map(([part, words]) => change.before && tags[part] ? el(tags[part], { textContent: words }) : words);
+  if (change.stale) return el("div", { className: "change" }, what, hint("This card has another text by now, so this proposal does not fit any more."),
+    el("div", { className: "row" }, button("Sort again", () => sort(note.id), "", { disabled: busy.has(`sort:${note.id}`) || !app.cv.ai }),
+      button("Skip", () => learn("/api/note/skip", { note: note.id, position }), "quiet")));
   return el("div", { className: "change" }, what, el("div", { className: "body" }, text), el("div", { className: "row" },
     button("Accept", () => run(() => finish({ title, kind, when, body })), "main"),
     button("Edit", () => { editing.add(key); show(); }), button("Skip", () => learn("/api/note/skip", { note: note.id, position }))));
@@ -104,12 +107,12 @@ export function answerBox(key, question, source) {
   return el("div", {}, box, el("div", { className: "row" }, button("Save answer", save), talkButton(key), asked ? button("Not now", close, "quiet") : null));
 }
 
-function noteCard(note) {
+export function noteCard(note) {
   const working = busy.has(`sort:${note.id}`);
   const short = note.text.length > 260 ? `${note.text.slice(0, 260)}…` : note.text;
   const nothing = note.sorted && !note.changes.length && !note.questions.length;
   return el("div", { className: "card note" },
-    el("p", {}, el("strong", { textContent: note.source === "typed" ? "Your note" : `From ${note.source}` })),
+    el("p", {}, el("strong", { textContent: { typed: "Your note", interview: "Your answer" }[note.source] ?? `From ${note.source}` })),
     el("div", { className: "body", textContent: note.sorted ? short : note.text }),
     note.changes.length > 1 ? el("div", { className: "row" }, button(`Accept all ${note.changes.length}`,
       () => learn("/api/note/accept-all", { note: note.id }), "main")) : null,

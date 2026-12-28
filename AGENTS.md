@@ -19,7 +19,13 @@ friends who clone it.
   CV. New functions go in a row that opens (`group` in `core.js`), not in a longer page.
 - A CV for a vacancy that was sent never changes by itself, and gets no more proposals from the general CV.
 - The reader under "What a stranger sees" never gets the cards. A recruiter does not have them either.
-- After a change to a question for the AI, run `uv run python -m evals`. It costs about 30 requests, so ask first.
+- "Improve your CV" is the main path: questions, one list of proposals, a stranger. A new kind of advice goes into that
+  list, not behind a new button.
+- An idea that the user skipped does not come back. Every question that proposes text gets `rejected.for_ai`, and the
+  answers go through `rejected.covers`. New text also goes through `_finish` in `assistant.py`, which keeps the
+  sources and lets a second model look for claims without one.
+- After a change to a question for the AI, run `uv run python -m evals`. It costs about 70 requests, so ask first.
+  `--cases` runs only some of them.
 - A template is one Typst file in `assets/templates/`. Wrap every line in `spot`, so it can be clicked, and change no text:
   recruitment software has to find it in the PDF.
 

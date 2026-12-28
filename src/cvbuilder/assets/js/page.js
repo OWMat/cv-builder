@@ -35,6 +35,7 @@ function mark(line) {
   if (latest && !line.options.some(option => option.text === line.text)) return ["ready", "Options to choose from"];
   const ideas = app.cv.jobs.find(job => job.start === line.start)?.proposals.length;
   if (ideas) return ["ready", ideas === 1 ? "A better line" : `${ideas} better lines`];
+  if (app.cv.whole.plan.proposals.some(({ line: text }) => text === line.text)) return ["ready", "A proposal"];
   return line.tip ? ["ready", "A tip"] : null;
 }
 

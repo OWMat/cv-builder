@@ -20,7 +20,7 @@ def ideas(studio: Studio, *kinds: str) -> JobRewrite:
     found = read(studio.cv_path.read_text(encoding="utf-8"))
     number = next(n for n, x in enumerate(found) if x.text == BULLET)
     texts = {"change": BETTER, "new": NEW, "drop": ""}
-    about = {"line": number, "reason": "It is clearer", "guesses": []}
+    about = {"line": number, "reason": "It is clearer", "guesses": [], "cards": []}
     asked = [Question(question=QUESTION, why="It shows the scale")]
     return JobRewrite(
         lines=[LineIdea(kind=kind, text=texts[kind], **about) for kind in kinds], questions=asked
@@ -75,9 +75,12 @@ def test_a_line_can_be_dropped_and_an_idea_skipped(studio: Studio) -> None:
     rewrite(studio, "new", "drop")
     new, drop = job(studio)["proposals"]
     studio.jobs.use(PROJECT, [new["id"]])
-    studio.jobs.skip(PROJECT, drop["id"])
+    rejected = studio.jobs.skip(PROJECT, drop["id"])
     assert job(studio)["proposals"] == []
     assert line(studio, BULLET)
+    rewrite(studio, "drop")
+    assert job(studio)["proposals"] == []  # they said no to that
+    studio.rejected.allow(studio.cv_path, rejected)
     rewrite(studio, "drop")
     use_all(studio)
     assert BULLET not in [found["text"] for found in studio.state()["lines"]]

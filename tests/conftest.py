@@ -7,6 +7,7 @@ from pydantic import BaseModel
 
 from cvbuilder import settings
 from cvbuilder.ai import AI, JOBS
+from cvbuilder.assistant import Claims
 from cvbuilder.costs import Costs
 from cvbuilder.models import PROVIDERS, AIError, Usage
 from cvbuilder.studio import Studio
@@ -16,17 +17,27 @@ BULLET = "Forecasts water levels at 12 stations, tested on 2,000 days"
 
 
 class FakeClaude(AI):
-    """Gives answers that were prepared in the test, and remembers what it was asked."""
+    """Gives answers that were prepared in the test, and remembers what it was asked.
+
+    The second check finds nothing, unless `claims` says something else.
+    """
 
     def __init__(self, *answers: BaseModel | Exception) -> None:
         super().__init__(Costs(Path("set by make_studio")))
         self.answers = list(answers)
         self.asked: list[str] = []
+        self.claims: Claims | Exception = Claims(claims=[])
+        self.checked: list[str] = []  # what the second check was asked
 
     def is_available(self, provider: str) -> bool:
         return provider == "claude"
 
     def _send(self, model, key, background, task, answer, used):
+        if answer is Claims:
+            self.checked.append(f"{background}\n{task}")
+            if isinstance(self.claims, Exception):
+                raise self.claims
+            return self.claims
         self.asked.append(f"{background}\n{task}")
         given = self.answers.pop(0)
         if isinstance(given, Exception):

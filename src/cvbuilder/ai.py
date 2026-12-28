@@ -33,7 +33,13 @@ JOBS = {
         "Sorts",
         "Sorts your notes, reads an old CV and asks you questions. Easy work.",
     ),
+    "check": (
+        "CHECKING_MODEL",
+        "Checks",
+        "Looks for claims in new lines that your cards do not support. Easy work.",
+    ),
 }
+EASY = ("file", "check")  # jobs that a small and cheap model does well
 
 
 class AI:
@@ -63,7 +69,7 @@ class AI:
             return chosen
         for provider in PROVIDERS.values():
             if self.is_available(provider.id):
-                name = provider.filer if job == "file" else provider.writer
+                name = provider.filer if job in EASY else provider.writer
                 return MODELS[f"{provider.id}/{name}"]
         return None
 

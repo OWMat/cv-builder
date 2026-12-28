@@ -1,13 +1,14 @@
 """Run the exam, or judge the same pairs yourself. Both only happen when you start them.
 
-uv run python -m evals              all cases, about 5 AI requests each
-uv run python -m evals --cases 2    the first two, to try it
+uv run python -m evals                      all cases, about 6 AI requests each
+uv run python -m evals --cases good helper  only these, to try it
 uv run python -m evals --judge      choose between old and new yourself, without knowing which
 """
 
 import argparse
 import json
 import random
+import re
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
@@ -21,6 +22,7 @@ from cvbuilder.ai import AI
 from cvbuilder.costs import Costs
 from cvbuilder.knowledge import KnowledgeBase
 from cvbuilder.models import MODELS, AIError, Model
+from cvbuilder.rejected import Rejected
 from evals.cases import CASES, Case
 from evals.score import apply, count, preference, table
 
@@ -95,22 +97,35 @@ def examine(ai: AI, judge: AI, case: Case, run: str) -> dict[str, Any]:
     found = lines.read(case.markdown)
     heading = next(n for n, line in enumerate(found) if line.kind == "entry")
     with tempfile.TemporaryDirectory() as folder:
-        knowledge = KnowledgeBase(Path(folder))
+        knowledge, rejected = KnowledgeBase(Path(folder) / "cards"), Rejected(Path(folder))
         for title, body in case.cards:
             knowledge.save(title, "work", body)
-        rewritten = assistant.rewrite_job(ai, knowledge, found, heading, [])
-        review = assistant.review(ai, knowledge, found)
-    after = apply(case, rewritten.lines, heading + 1)
+        cv_path = Path(folder) / "cv.md"
+        if case.turned_down:
+            rejected.add(cv_path, "new", case.bullets[0], case.turned_down)
+        turned_down = rejected.for_ai(cv_path)
+        # This is what the button "Improve your CV" does, without the questions before it.
+        ideas = [
+            idea
+            for idea in assistant.rework(ai, knowledge, found, "improve", turned_down=turned_down)
+            if not rejected.covers(cv_path, idea.kind, "", idea.text)
+        ]
+        review = assistant.review(ai, knowledge, found, turned_down=turned_down)
+    after = apply(case, ideas, heading + 1)
     old = "\n".join(f"- {bullet}" for bullet in case.bullets)
     new = "\n".join(f"- {bullet}" for some in after.values() for bullet in some)
-    guesses = [guess for idea in rewritten.lines for guess in idea.guesses]
-    invented = unmarked(judge, case, new, guesses)
-    # Judges tend to like the first text they read, so each pair is judged in both orders.
-    one, two = choose(judge, case.job, old, new), choose(judge, case.job, new, old)
-    names = ({"first": "old", "second": "new"}, {"first": "new", "second": "old"})
-    choices = [names[0].get(one, "same"), names[1].get(two, "same")]
-    advice = " ".join([*(tip.tip for tip in review.tips), *(a.text for a in review.additions)])
-    reviewed = count(case, {n: [advice] for n in range(len(case.bullets))}, [])["found"]
+    guesses = [guess for idea in ideas for guess in idea.guesses]
+    invented, liked = [], None
+    if new != old:
+        invented = unmarked(judge, case, new, guesses)
+        # Judges tend to like the first text they read, so each pair is judged in both orders.
+        one, two = choose(judge, case.job, old, new), choose(judge, case.job, new, old)
+        names = ({"first": "old", "second": "new"}, {"first": "new", "second": "old"})
+        liked = preference([names[0].get(one, "same"), names[1].get(two, "same")])
+    checks = count(case, after, invented, ideas)
+    if case.hidden:
+        advice = " ".join([*(tip.tip for tip in review.tips), *(a.text for a in review.additions)])
+        checks["reviewed"] = bool(re.search(case.hidden, advice, re.IGNORECASE))
     return {
         "id": f"{run}:{case.name}",
         "job": case.job,
@@ -118,18 +133,17 @@ def examine(ai: AI, judge: AI, case: Case, run: str) -> dict[str, Any]:
         "new": new,
         "guesses": guesses,
         "unmarked": invented,
-        "questions": [question.question for question in rewritten.questions],
-        "checks": count(case, after, invented) | {"reviewed": reviewed},
-        "preference": preference(choices),
+        "checks": checks,
+        "preference": liked,
     }
 
 
-def run_exam(number: int) -> None:
+def run_exam(cases: list[Case]) -> None:
     """Do the cases next to each other, and save the result."""
     costs = Costs(Path("personal") / "ai-costs.json")
     ai, judge, run = AI(costs), Judge(costs), f"{datetime.now():%Y-%m-%d-%H%M}"
     writer, reader = ai.ready("write"), judge.ready("review")
-    print(f"{writer.label} writes and {reader.label} judges {number} cases…", flush=True)
+    print(f"{writer.label} writes and {reader.label} judges {len(cases)} cases…", flush=True)
 
     def one(case: Case) -> dict[str, Any] | None:
         try:
@@ -142,7 +156,7 @@ def run_exam(number: int) -> None:
         return result
 
     with ThreadPoolExecutor(AT_ONCE) as pool:
-        results = [result for result in pool.map(one, CASES[:number]) if result]
+        results = [result for result in pool.map(one, cases) if result]
     if not results:
         raise SystemExit("There is no result.")
     about = {"writer": writer.label, "judge": reader.label, "results": results}
@@ -154,7 +168,7 @@ def run_exam(number: int) -> None:
 def judge_yourself() -> None:
     """Show old and new without saying which is which, and compare the choices with the judge."""
     human, results = _human(), _all_results()
-    pairs = [result for result in results if result["id"] not in human]
+    pairs = [r for r in results if r["id"] not in human and r["new"] != r["old"]]
     random.shuffle(pairs)
     print(f"{len(pairs)} pairs to judge. Which would you invite? Type 1, 2, = or q to stop.")
     for position, pair in enumerate(pairs, 1):
@@ -188,7 +202,10 @@ def _write(path: Path, content: object) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(prog="python -m evals", description=__doc__.split("\n")[0])
-    parser.add_argument("--cases", type=int, default=len(CASES), help="how many cases to run")
+    names = [case.name for case in CASES]
+    parser.add_argument("--cases", nargs="+", choices=names, default=names, help="which cases")
     parser.add_argument("--judge", action="store_true", help="judge the pairs yourself")
     chosen = parser.parse_args()
-    judge_yourself() if chosen.judge else run_exam(max(1, min(chosen.cases, len(CASES))))
+    judge_yourself() if chosen.judge else run_exam(
+        [case for case in CASES if case.name in chosen.cases]
+    )
